@@ -29,8 +29,9 @@ class User(SQLModel, table=True):
     email: str | None = Field(default=None, max_length=255, unique=True)
     password_hash: str
     role: str = Field(max_length=20)
-    # FK to operators.id will be added in a later migration when the operators table exists.
-    operator_id: uuid.UUID | None = Field(default=None, foreign_key=None)
+    operator_id: uuid.UUID | None = Field(
+        default=None, foreign_key="operators.id", ondelete="RESTRICT"
+    )
     is_active: bool = Field(default=True)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
