@@ -14,11 +14,14 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
-    # OD-03 is OPEN: no provider chosen yet. "local" is a DEV-ONLY upload
-    # path (ephemeral on Render) - not production-persistent (AGENT.md 4.7).
+    # OD-03 resolved: cloud photo storage via Cloudinary for production;
+    # "local" remains the dev-only fallback (ephemeral on Render).
     storage_provider: str = "local"
     upload_dir: str = "uploads"
     max_photo_bytes: int = 5 * 1024 * 1024
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
 
     # AI Voice Assistant (Groq via LangChain/LangGraph — backend only, never exposed to Vite)
     assistant_enabled: bool = True

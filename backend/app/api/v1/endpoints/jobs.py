@@ -1,5 +1,4 @@
 import uuid
-from pathlib import Path
 
 from fastapi import (
     APIRouter,
@@ -16,6 +15,7 @@ from app.api.deps import get_current_user, require_roles
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.db.session import get_session
+from app.integrations.storage import StorageError, store_photo
 from app.models.job import Job
 from app.models.user import User
 from app.schemas.common import Page, PaginationDep
@@ -114,8 +114,10 @@ async def upload_completion_photo(
 ):
     """Attach completion evidence (assigned operator/manager).
 
-    DEV-ONLY local storage while OD-03 (provider) is open - the path is
-    ephemeral on Render and must not be treated as durable (AGENT.md 4.7)."""
+    Storage is adapter-driven (OD-03): Cloudinary in production (permanent
+    CDN URL stored in completion_photo_key), local uploads/ path for dev
+    only. Fails with 503 STORAGE_UNAVAILABLE if the configured backend is
+    not usable - it never silently falls back to ephemeral storage."""
     job = job_service.get_job_or_404(session, job_id)
     job_service.require_assigned(current_user, job.operator_id)
 
@@ -134,10 +136,14 @@ async def upload_completion_photo(
             message=f"Photo must be at most {settings.max_photo_bytes // (1024 * 1024)} MB.",
         )
 
-    key = f"jobs/{job.id}/{uuid.uuid4()}{ext}"
-    target = Path(settings.upload_dir) / key
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
+    try:
+        key = store_photo(data, job_id=job.id, extension=ext)
+    except StorageError as exc:
+        raise ApiError(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="STORAGE_UNAVAILABLE",
+            message=str(exc),
+        ) from None
 
     return job_service.attach_completion_photo(session, job, key, current_user)
 
