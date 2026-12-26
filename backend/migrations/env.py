@@ -16,6 +16,7 @@ from app.models import invoice  # noqa: F401
 from app.models import job  # noqa: F401
 from app.models import fleet  # noqa: F401
 from app.models import service  # noqa: F401
+from app.models import tool  # noqa: F401
 from app.models import user  # noqa: F401
 from app.models import village  # noqa: F401
 
