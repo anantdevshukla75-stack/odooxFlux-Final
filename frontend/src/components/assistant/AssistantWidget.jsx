@@ -297,15 +297,17 @@ export function AssistantWidget() {
   return (
     <>
       {/* Persistent floating assistant launcher */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Open AI Voice Assistant"
-        title="Dharti AI Voice Assistant"
-        className="btn-motion btn-elevated no-print fixed right-5 bottom-20 z-40 inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-forest-800 text-white shadow-lg hover:bg-forest-700 focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:outline-none dark:text-[#071A11] md:bottom-6"
-      >
-        <IconSparkles className="h-5.5 w-5.5" />
-      </button>
+      <div className="no-print fixed right-5 bottom-20 z-40 md:bottom-6">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open AI Voice Assistant"
+          title="Dharti AI Voice Assistant"
+          className="btn-motion btn-elevated inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-forest-800 text-white shadow-lg hover:bg-forest-700 focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:outline-none dark:text-[#071A11]"
+        >
+          <IconSparkles className="h-5.5 w-5.5" />
+        </button>
+      </div>
 
       <Drawer
         open={open}
