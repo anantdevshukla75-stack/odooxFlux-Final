@@ -168,7 +168,31 @@ axiosClient.interceptors.request.use((config) => {
 axiosClient.interceptors.response.use(
   (response) => {
     if (response.status === 204) return null
-    return response.data
+    const data = response.data
+    // Backend list endpoints return a Page envelope {items, total, limit,
+    // offset}; every UI page expects a plain array. Unwrap in this single
+    // place and keep `total` on the array for pagination.
+    if (
+      data &&
+      typeof data === 'object' &&
+      Array.isArray(data.items) &&
+      typeof data.total === 'number' &&
+      typeof data.limit === 'number'
+    ) {
+      const items = data.items
+      try {
+        Object.defineProperty(items, 'total', {
+          value: data.total,
+          enumerable: false,
+          configurable: true,
+          writable: true,
+        })
+      } catch {
+        // Non-fatal; pagination can fall back to the raw envelope.
+      }
+      return items
+    }
+    return data
   },
   (error) => {
     if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.name === 'AbortError') {
