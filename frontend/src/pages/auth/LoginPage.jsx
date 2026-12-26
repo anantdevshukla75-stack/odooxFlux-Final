@@ -17,7 +17,7 @@ import {
   IconShield,
 } from '../../components/ui/Icons'
 import brandLogo from '../../assets/logo.png'
-import { LiquidChrome } from '../../animations'
+import { LiquidChrome, ShapeGrid } from '../../animations'
 
 export function LoginPage() {
   const {
@@ -162,8 +162,30 @@ export function LoginPage() {
       </div>
 
       {/* Right sign-in panel */}
-      <div className="flex flex-col items-center justify-center px-4 py-10 sm:px-6 lg:col-span-7">
-        <div className="w-full max-w-md">
+      <div className="relative flex flex-col items-center justify-center overflow-hidden bg-canvas px-4 py-10 sm:px-6 lg:col-span-7">
+        {/* Interactive Canvas grid background reacting to cursor movement & clicks */}
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <ShapeGrid
+            shape="square"
+            cellSize={44}
+            lineWidth={1}
+            direction="diagonal"
+            speed={0.35}
+            lineColor="#dcd8cc"
+            hoverColor="#1f543e"
+            hoverFillColor="#296b4f"
+            fillOpacity={0.12}
+            radius={1.6}
+            trail={0.65}
+            glow={0.15}
+            fade={0.75}
+            clickCascade={true}
+            intro={true}
+            backgroundColor="transparent"
+          />
+        </div>
+
+        <div className="relative z-10 w-full max-w-md">
           {/* Mobile brand header */}
           <div className="mb-6 flex justify-center lg:hidden">
             <img
