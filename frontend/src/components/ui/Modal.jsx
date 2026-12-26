@@ -68,7 +68,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="cursor-pointer rounded-lg p-1.5 text-charcoal-subtle transition-colors hover:bg-surface-subtle hover:text-charcoal"
+            className="rounded-lg p-1.5 text-charcoal-subtle transition-colors hover:bg-surface-subtle hover:text-charcoal"
           >
             <IconX className="h-4.5 w-4.5" />
           </button>

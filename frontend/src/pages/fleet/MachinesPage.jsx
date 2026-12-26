@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { fleetApi } from '../../services/fleetApi'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
-import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import {
   MACHINE_STATUS_OPTIONS,
@@ -28,8 +27,6 @@ import { IconAlertTriangle, IconPlus, IconTractor } from '../../components/ui/Ic
 
 export function MachinesPage() {
   const navigate = useNavigate()
-  const { hasRole } = useAuth()
-  const canRegister = hasRole('admin', 'manager')
   const toast = useToast()
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -110,61 +107,57 @@ export function MachinesPage() {
         title="Fleet Machines"
         description="Track operational status, meter readings, and service compatibility across tractors, seed drills, harvesters, and reapers."
         actions={
-          canRegister && (
-            <Button
-              size="sm"
-              onClick={() => {
-                createForm.reset({
-                  asset_code: '',
-                  name: '',
-                  machine_type: 'tractor',
-                  compatible_service_id: services.data?.[0]?.id || '',
-                  make_model: '',
-                  current_meter_hours: 0,
-                  next_service_due_hours: '',
-                  village_id: villages.data?.[0]?.id || '',
-                })
-                setShowCreate(true)
-              }}
-            >
-              <IconPlus className="h-4 w-4" />
-              Register Machine
-            </Button>
-          )
+          <Button
+            size="sm"
+            onClick={() => {
+              createForm.reset({
+                asset_code: '',
+                name: '',
+                machine_type: 'tractor',
+                compatible_service_id: services.data?.[0]?.id || '',
+                make_model: '',
+                current_meter_hours: 0,
+                next_service_due_hours: '',
+                village_id: villages.data?.[0]?.id || '',
+              })
+              setShowCreate(true)
+            }}
+          >
+            <IconPlus className="h-4 w-4" />
+            Register Machine
+          </Button>
         }
       />
 
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-border-subtle p-4">
-          <div className="w-full sm:w-48">
-            <Select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              aria-label="Filter by machine type"
-            >
-              <option value="">All types</option>
-              {MACHINE_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <Select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="w-48"
+            aria-label="Filter by machine type"
+          >
+            <option value="">All types</option>
+            {MACHINE_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
 
-          <div className="w-full sm:w-48">
-            <Select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter by status"
-            >
-              <option value="">All statuses</option>
-              {MACHINE_STATUS_OPTIONS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <Select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="w-48"
+            aria-label="Filter by status"
+          >
+            <option value="">All statuses</option>
+            {MACHINE_STATUS_OPTIONS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
         </div>
 
         {machines.loading ? (
