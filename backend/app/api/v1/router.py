@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-api_router = APIRouter()
+from app.api.v1.endpoints import auth
 
-# Feature routers will be included here as we build each module, e.g.:
-# api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
+api_router = APIRouter()
+api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
