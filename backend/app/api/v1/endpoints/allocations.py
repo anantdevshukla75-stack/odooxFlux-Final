@@ -13,6 +13,7 @@ from app.schemas.allocation import (
     AssignmentRead,
     AvailabilityResponse,
     RescheduleRequest,
+    SlotSuggestionsResponse,
 )
 from app.services import allocation_service, booking_service
 
@@ -32,6 +33,33 @@ def availability(
     (admin/manager). Advisory only - allocation re-checks under locks."""
     return allocation_service.availability(
         session, service_id, start_at, end_at, village_id
+    )
+
+
+@router.get("/availability/slots", response_model=SlotSuggestionsResponse)
+def availability_slots(
+    service_id: uuid.UUID = Query(...),
+    from_at: AwareDatetime = Query(..., description="Search window start (ISO with timezone)."),
+    to_at: AwareDatetime = Query(..., description="Search window end (ISO with timezone)."),
+    duration_minutes: int = Query(..., ge=1, le=1440),
+    village_id: uuid.UUID | None = Query(None),
+    buffer_before_minutes: int = Query(0, ge=0, le=240),
+    buffer_after_minutes: int = Query(0, ge=0, le=240),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """Suggest concrete bookable slots (admin/manager): machine + operator
+    free for the whole window, buffers included. Advisory - allocation
+    re-validates under locks."""
+    return allocation_service.find_slots(
+        session,
+        service_id,
+        from_at,
+        to_at,
+        duration_minutes,
+        village_id,
+        buffer_before_minutes,
+        buffer_after_minutes,
     )
 
 

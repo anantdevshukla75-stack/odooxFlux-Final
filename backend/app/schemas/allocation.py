@@ -66,3 +66,26 @@ class OperatorSlot(BaseModel):
 class AvailabilityResponse(BaseModel):
     machines: list[MachineSlot]
     operators: list[OperatorSlot]
+
+
+class SlotSuggestion(BaseModel):
+    """One concrete bookable window: a machine AND an operator who are both
+    free for the entire slot, with the caller's intended buffers included."""
+
+    start_at: datetime
+    end_at: datetime
+    machine_id: uuid.UUID
+    machine_asset_code: str
+    machine_name: str
+    operator_id: uuid.UUID
+    operator_name: str
+
+
+class SlotSuggestionsResponse(BaseModel):
+    service_id: uuid.UUID
+    from_at: datetime
+    to_at: datetime
+    duration_minutes: int
+    buffer_before_minutes: int
+    buffer_after_minutes: int
+    slots: list[SlotSuggestion]
