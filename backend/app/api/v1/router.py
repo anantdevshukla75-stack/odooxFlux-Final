@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     bookings,
     farmers,
     fields,
+    invoices,
     jobs,
     machines,
     operators,
@@ -26,3 +27,5 @@ api_router.include_router(bookings.queue_router, tags=["bookings"])
 api_router.include_router(allocations.router, tags=["allocation"])
 api_router.include_router(jobs.router, prefix="/jobs", tags=["jobs"])
 api_router.include_router(jobs.assignment_router, tags=["jobs"])
+api_router.include_router(invoices.router, prefix="/invoices", tags=["invoices"])
+api_router.include_router(invoices.payments_router, tags=["payments"])
