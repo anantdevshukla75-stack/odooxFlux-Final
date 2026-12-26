@@ -1,11 +1,13 @@
 import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { fleetApi } from '../../services/fleetApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { BILLING_UNIT_LABELS } from '../../constants/domain'
+import { serviceRateSchema } from '../../utils/schemas'
 import { formatINR } from '../../utils/format'
-import { isPositiveNumber } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
@@ -23,35 +25,36 @@ export function ServicesPage() {
 
   const services = useAsync(() => fleetApi.listServices(), [])
   const [editing, setEditing] = useState(null)
-  const [rate, setRate] = useState('')
-  const [description, setDescription] = useState('')
-  const [saving, setSaving] = useState(false)
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(serviceRateSchema),
+    defaultValues: { base_rate: '', description: '' },
+  })
 
   const openEdit = (srv) => {
     setEditing(srv)
-    setRate(String(srv.base_rate))
-    setDescription(srv.description || '')
+    reset({
+      base_rate: String(srv.base_rate),
+      description: srv.description || '',
+    })
   }
 
-  const handleSave = async (e) => {
-    e.preventDefault()
-    if (!isPositiveNumber(rate)) {
-      toast.error('Enter a valid base rate greater than zero.')
-      return
-    }
-    setSaving(true)
+  const onSave = async (values) => {
     try {
       await fleetApi.updateService(editing.id, {
-        base_rate: Number(rate),
-        description: description.trim() || null,
+        base_rate: values.base_rate,
+        description: values.description || null,
       })
       toast.success(`${editing.name} rate updated. Existing invoices remain unchanged.`)
       setEditing(null)
       services.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -144,32 +147,42 @@ export function ServicesPage() {
             <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="service-edit-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="service-edit-form"
+              loading={isSubmitting}
+            >
               Save Rate
             </Button>
           </>
         }
       >
-        <form id="service-edit-form" onSubmit={handleSave} className="space-y-4">
-          <FormField label="Base rate (INR)" htmlFor="srv-rate" required>
+        <form
+          id="service-edit-form"
+          onSubmit={handleSubmit(onSave)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Base rate (INR)"
+            htmlFor="srv-rate"
+            required
+            error={errors.base_rate?.message}
+          >
             <Input
               id="srv-rate"
               type="number"
               min="1"
               step="1"
-              value={rate}
-              onChange={(e) => setRate(e.target.value)}
               prefix="₹"
               suffix={`/ ${editing?.billing_unit || 'unit'}`}
+              error={Boolean(errors.base_rate)}
+              {...register('base_rate')}
             />
           </FormField>
           <FormField label="Description" htmlFor="srv-desc">
-            <Textarea
-              id="srv-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-            />
+            <Textarea id="srv-desc" rows={2} {...register('description')} />
           </FormField>
         </form>
       </Modal>

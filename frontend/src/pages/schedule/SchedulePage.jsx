@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { bookingApi } from '../../services/bookingApi'
 import { fleetApi } from '../../services/fleetApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
+import { allocateSchema } from '../../utils/schemas'
 import {
   formatAcres,
   formatTime,
@@ -11,7 +14,6 @@ import {
   fromISTDateTimeLocal,
   toISTDateTimeLocal,
 } from '../../utils/format'
-import { validateDateRange } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -100,17 +102,37 @@ export function SchedulePage() {
   const services = useAsync(() => fleetApi.listServices(), [])
   const allMachines = useAsync(() => fleetApi.listMachines(), [])
 
-  const [selectedBookingId, setSelectedBookingId] = useState(preselectedBookingId)
   const [serviceId, setServiceId] = useState('')
-  const [startLocal, setStartLocal] = useState('')
-  const [endLocal, setEndLocal] = useState('')
-  const [bufferBefore, setBufferBefore] = useState('30')
-  const [bufferAfter, setBufferAfter] = useState('30')
-  const [selectedMachineId, setSelectedMachineId] = useState('')
-  const [selectedOperatorId, setSelectedOperatorId] = useState('')
-  const [notes, setNotes] = useState('')
   const [conflictError, setConflictError] = useState(null)
-  const [allocating, setAllocating] = useState(false)
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(allocateSchema),
+    defaultValues: {
+      booking_id: preselectedBookingId,
+      start_local: '',
+      end_local: '',
+      buffer_before_minutes: 30,
+      buffer_after_minutes: 30,
+      machine_id: '',
+      operator_id: '',
+      notes: '',
+    },
+  })
+
+  const selectedBookingId = watch('booking_id')
+  const startLocal = watch('start_local')
+  const endLocal = watch('end_local')
+  const bufferBefore = watch('buffer_before_minutes')
+  const bufferAfter = watch('buffer_after_minutes')
+  const selectedMachineId = watch('machine_id')
+  const selectedOperatorId = watch('operator_id')
 
   const selectedBooking = (queue.data || []).find((b) => b.id === selectedBookingId)
 
@@ -118,26 +140,26 @@ export function SchedulePage() {
     if (!selectedBooking) return
     setServiceId(selectedBooking.rental_service_id)
     if (selectedBooking.requested_start_at) {
-      setStartLocal(toISTDateTimeLocal(selectedBooking.requested_start_at))
+      setValue('start_local', toISTDateTimeLocal(selectedBooking.requested_start_at))
       setFocusDate(toISTDateKey(selectedBooking.requested_start_at))
     }
     if (selectedBooking.requested_end_at) {
-      setEndLocal(toISTDateTimeLocal(selectedBooking.requested_end_at))
+      setValue('end_local', toISTDateTimeLocal(selectedBooking.requested_end_at))
     }
     setConflictError(null)
-  }, [selectedBooking])
+  }, [selectedBooking, setValue])
 
   const startIso = fromISTDateTimeLocal(startLocal)
   const endIso = fromISTDateTimeLocal(endLocal)
-  const dateErr = validateDateRange(startIso, endIso)
+  const hasValidRange = Boolean(startIso && endIso && new Date(endIso) > new Date(startIso))
 
   const availability = useAsync(
     () =>
       bookingApi.getAvailability({
         service_id: serviceId || undefined,
         village_id: selectedBooking?.village_id || undefined,
-        start_at: !dateErr && startIso ? startIso : undefined,
-        end_at: !dateErr && endIso ? endIso : undefined,
+        start_at: hasValidRange ? startIso : undefined,
+        end_at: hasValidRange ? endIso : undefined,
         buffer_before_minutes: bufferBefore,
         buffer_after_minutes: bufferAfter,
       }),
@@ -146,7 +168,7 @@ export function SchedulePage() {
       selectedBooking?.village_id,
       startIso,
       endIso,
-      dateErr,
+      hasValidRange,
       bufferBefore,
       bufferAfter,
     ],
@@ -169,42 +191,32 @@ export function SchedulePage() {
     allMachines.refetch()
   }
 
-  const handleAllocate = async (e) => {
-    e.preventDefault()
+  const onAllocate = async (values) => {
     setConflictError(null)
-
-    if (!selectedBookingId) {
-      toast.error('Select a queued or confirmed booking to allocate.')
-      return
-    }
-    if (!startIso || !endIso || dateErr) {
-      toast.error(dateErr || 'Specify valid start and end times in IST.')
-      return
-    }
-    if (!selectedMachineId || !selectedOperatorId) {
-      toast.error('Select both a machine and an operator.')
-      return
-    }
-
-    setAllocating(true)
     try {
-      const updated = await bookingApi.allocateBooking(selectedBookingId, {
-        machine_id: selectedMachineId,
-        operator_id: selectedOperatorId,
-        start_at: startIso,
-        end_at: endIso,
-        buffer_before_minutes: Number(bufferBefore) || 0,
-        buffer_after_minutes: Number(bufferAfter) || 0,
-        notes: notes.trim() || null,
+      const updated = await bookingApi.allocateBooking(values.booking_id, {
+        machine_id: values.machine_id,
+        operator_id: values.operator_id,
+        start_at: fromISTDateTimeLocal(values.start_local),
+        end_at: fromISTDateTimeLocal(values.end_local),
+        buffer_before_minutes: values.buffer_before_minutes,
+        buffer_after_minutes: values.buffer_after_minutes,
+        notes: values.notes || null,
       })
       toast.success(
         `Allocated ${updated.assignment?.machine_name || 'machine'} & ${updated.assignment?.operator_name || 'operator'} to ${updated.booking_code}.`,
         'Slot reserved',
       )
-      setSelectedBookingId('')
-      setSelectedMachineId('')
-      setSelectedOperatorId('')
-      setNotes('')
+      reset({
+        booking_id: '',
+        start_local: '',
+        end_local: '',
+        buffer_before_minutes: 30,
+        buffer_after_minutes: 30,
+        machine_id: '',
+        operator_id: '',
+        notes: '',
+      })
       refreshAll()
     } catch (err) {
       setConflictError({
@@ -213,8 +225,6 @@ export function SchedulePage() {
         conflicts: err.raw?.detail?.conflicts || null,
       })
       toast.error(err.message, 'Allocation rejected')
-    } finally {
-      setAllocating(false)
     }
   }
 
@@ -471,12 +481,17 @@ export function SchedulePage() {
             description="No frontend-only availability logic — slots are checked by the backend."
           />
           <CardBody>
-            <form onSubmit={handleAllocate} className="space-y-4">
-              <FormField label="Booking from queue" htmlFor="sch-bkg" required>
+            <form onSubmit={handleSubmit(onAllocate)} noValidate className="space-y-4">
+              <FormField
+                label="Booking from queue"
+                htmlFor="sch-bkg"
+                required
+                error={errors.booking_id?.message}
+              >
                 <Select
                   id="sch-bkg"
-                  value={selectedBookingId}
-                  onChange={(e) => setSelectedBookingId(e.target.value)}
+                  error={Boolean(errors.booking_id)}
+                  {...register('booking_id')}
                 >
                   <option value="">Select queued/confirmed booking…</option>
                   {(queue.data || []).map((b) => (
@@ -509,7 +524,7 @@ export function SchedulePage() {
                   value={serviceId}
                   onChange={(e) => {
                     setServiceId(e.target.value)
-                    setSelectedMachineId('')
+                    setValue('machine_id', '')
                   }}
                 >
                   <option value="">All services</option>
@@ -524,66 +539,73 @@ export function SchedulePage() {
               </FormField>
 
               <FormGrid>
-                <FormField label="Start time" htmlFor="sch-start" required>
+                <FormField
+                  label="Start time"
+                  htmlFor="sch-start"
+                  required
+                  error={errors.start_local?.message}
+                >
                   <DateTimeInput
                     id="sch-start"
-                    value={startLocal}
-                    onChange={(e) => {
-                      setStartLocal(e.target.value)
-                      setConflictError(null)
-                    }}
+                    error={Boolean(errors.start_local)}
+                    {...register('start_local', { onChange: () => setConflictError(null) })}
                   />
                 </FormField>
                 <FormField
                   label="End time"
                   htmlFor="sch-end"
                   required
-                  error={dateErr}
+                  error={errors.end_local?.message}
                 >
                   <DateTimeInput
                     id="sch-end"
-                    value={endLocal}
-                    onChange={(e) => {
-                      setEndLocal(e.target.value)
-                      setConflictError(null)
-                    }}
+                    error={Boolean(errors.end_local)}
+                    {...register('end_local', { onChange: () => setConflictError(null) })}
                   />
                 </FormField>
               </FormGrid>
 
               <FormGrid>
-                <FormField label="Buffer before" htmlFor="sch-buf-b">
+                <FormField
+                  label="Buffer before"
+                  htmlFor="sch-buf-b"
+                  error={errors.buffer_before_minutes?.message}
+                >
                   <Input
                     id="sch-buf-b"
                     type="number"
                     min="0"
                     step="5"
-                    value={bufferBefore}
-                    onChange={(e) => setBufferBefore(e.target.value)}
                     suffix="min"
+                    {...register('buffer_before_minutes')}
                   />
                 </FormField>
-                <FormField label="Buffer after" htmlFor="sch-buf-a">
+                <FormField
+                  label="Buffer after"
+                  htmlFor="sch-buf-a"
+                  error={errors.buffer_after_minutes?.message}
+                >
                   <Input
                     id="sch-buf-a"
                     type="number"
                     min="0"
                     step="5"
-                    value={bufferAfter}
-                    onChange={(e) => setBufferAfter(e.target.value)}
                     suffix="min"
+                    {...register('buffer_after_minutes')}
                   />
                 </FormField>
               </FormGrid>
 
-              <FormField label="Machine" htmlFor="sch-mac" required>
+              <FormField
+                label="Machine"
+                htmlFor="sch-mac"
+                required
+                error={errors.machine_id?.message}
+              >
                 <Select
                   id="sch-mac"
-                  value={selectedMachineId}
-                  onChange={(e) => {
-                    setSelectedMachineId(e.target.value)
-                    setConflictError(null)
-                  }}
+                  error={Boolean(errors.machine_id)}
+                  {...register('machine_id', { onChange: () => setConflictError(null) })}
                 >
                   <option value="">Select machine…</option>
                   {(availability.data?.machines || []).map((m) => (
@@ -595,14 +617,16 @@ export function SchedulePage() {
                 </Select>
               </FormField>
 
-              <FormField label="Operator" htmlFor="sch-op" required>
+              <FormField
+                label="Operator"
+                htmlFor="sch-op"
+                required
+                error={errors.operator_id?.message}
+              >
                 <Select
                   id="sch-op"
-                  value={selectedOperatorId}
-                  onChange={(e) => {
-                    setSelectedOperatorId(e.target.value)
-                    setConflictError(null)
-                  }}
+                  error={Boolean(errors.operator_id)}
+                  {...register('operator_id', { onChange: () => setConflictError(null) })}
                 >
                   <option value="">Select operator…</option>
                   {(availability.data?.operators || []).map((op) => (
@@ -618,9 +642,8 @@ export function SchedulePage() {
                 <Textarea
                   id="sch-note"
                   rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
                   placeholder="Travel instructions, landmark, manual notes…"
+                  {...register('notes')}
                 />
               </FormField>
 
@@ -650,7 +673,7 @@ export function SchedulePage() {
                       <Button
                         size="xs"
                         variant="outline"
-                        onClick={() => setSelectedMachineId('')}
+                        onClick={() => setValue('machine_id', '')}
                       >
                         Choose another machine
                       </Button>
@@ -659,7 +682,7 @@ export function SchedulePage() {
                       <Button
                         size="xs"
                         variant="outline"
-                        onClick={() => setSelectedOperatorId('')}
+                        onClick={() => setValue('operator_id', '')}
                       >
                         Choose another operator
                       </Button>
@@ -668,7 +691,7 @@ export function SchedulePage() {
                 </div>
               )}
 
-              <Button type="submit" className="w-full" loading={allocating}>
+              <Button type="submit" className="w-full" loading={isSubmitting}>
                 <IconCalendar className="h-4 w-4" />
                 Reserve Machine &amp; Operator
               </Button>
@@ -692,7 +715,7 @@ export function SchedulePage() {
               <CardHeader
                 title="Machine Availability"
                 description={
-                  startIso && endIso && !dateErr
+                  hasValidRange
                     ? 'From GET /availability with buffers'
                     : 'Current operational status'
                 }
@@ -712,7 +735,7 @@ export function SchedulePage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setSelectedMachineId(m.id)
+                            setValue('machine_id', m.id)
                             setConflictError(null)
                           }}
                           className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${
@@ -767,7 +790,7 @@ export function SchedulePage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setSelectedOperatorId(op.id)
+                            setValue('operator_id', op.id)
                             setConflictError(null)
                           }}
                           className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${

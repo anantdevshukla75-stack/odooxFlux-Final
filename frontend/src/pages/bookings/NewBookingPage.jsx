@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { farmerApi } from '../../services/farmerApi'
 import { fleetApi } from '../../services/fleetApi'
 import { bookingApi } from '../../services/bookingApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useDebounce } from '../../hooks/useDebounce'
 import { useToast } from '../../context/ToastContext'
-import {
-  CROP_SUGGESTIONS,
-  REQUEST_SOURCE_OPTIONS,
-} from '../../constants/domain'
+import { CROP_SUGGESTIONS, REQUEST_SOURCE_OPTIONS } from '../../constants/domain'
+import { newBookingSchema } from '../../utils/schemas'
 import { fromISTDateTimeLocal, formatAcres, formatINR } from '../../utils/format'
-import { isPositiveNumber, validateDateRange } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -46,37 +45,50 @@ export function NewBookingPage() {
   )
   const services = useAsync(() => fleetApi.listServices(), [])
 
-  const [form, setForm] = useState({
-    farmer_id: preselectedFarmerId,
-    field_id: '',
-    rental_service_id: '',
-    request_source: 'call',
-    crop: 'wheat',
-    requested_start: '',
-    requested_end: '',
-    requested_quantity: '',
-    notes: '',
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    getValues,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(newBookingSchema),
+    defaultValues: {
+      farmer_id: preselectedFarmerId,
+      field_id: '',
+      rental_service_id: '',
+      request_source: 'call',
+      crop: 'wheat',
+      requested_start: '',
+      requested_end: '',
+      requested_quantity: '',
+      notes: '',
+    },
   })
+
+  const farmerId = watch('farmer_id')
+  const fieldId = watch('field_id')
+  const rentalServiceId = watch('rental_service_id')
+
   const [selectedFarmerMeta, setSelectedFarmerMeta] = useState(null)
   const [fields, setFields] = useState([])
   const [fieldsLoading, setFieldsLoading] = useState(false)
-  const [errors, setErrors] = useState({})
-  const [submitting, setSubmitting] = useState(false)
 
   // Keep selected farmer metadata synced even when search filters change
   useEffect(() => {
-    if (!form.farmer_id) {
+    if (!farmerId) {
       setSelectedFarmerMeta(null)
       return
     }
-    const found = (farmers.data || []).find((f) => f.id === form.farmer_id)
+    const found = (farmers.data || []).find((f) => f.id === farmerId)
     if (found) {
       setSelectedFarmerMeta(found)
       return
     }
     let active = true
     farmerApi
-      .getFarmer(form.farmer_id)
+      .getFarmer(farmerId)
       .then((res) => {
         if (active) setSelectedFarmerMeta(res)
       })
@@ -84,28 +96,29 @@ export function NewBookingPage() {
     return () => {
       active = false
     }
-  }, [form.farmer_id, farmers.data])
+  }, [farmerId, farmers.data])
 
   // Load fields whenever farmer changes
   useEffect(() => {
     let active = true
     async function loadFields() {
-      if (!form.farmer_id) {
+      if (!farmerId) {
         setFields([])
         return
       }
       setFieldsLoading(true)
       try {
-        const list = await farmerApi.listFarmerFields(form.farmer_id)
+        const list = await farmerApi.listFarmerFields(farmerId)
         if (!active) return
         setFields(list)
-        setForm((prev) => ({
-          ...prev,
-          field_id: list.some((f) => f.id === prev.field_id)
-            ? prev.field_id
-            : list[0]?.id || '',
-          requested_quantity: list[0] ? String(list[0].area_acres) : '',
-        }))
+        const currentField = getValues('field_id')
+        const nextFieldId = list.some((f) => f.id === currentField)
+          ? currentField
+          : list[0]?.id || ''
+        setValue('field_id', nextFieldId, { shouldValidate: false })
+        if (list[0]) {
+          setValue('requested_quantity', String(list[0].area_acres))
+        }
       } catch {
         if (active) setFields([])
       } finally {
@@ -116,54 +129,35 @@ export function NewBookingPage() {
     return () => {
       active = false
     }
-  }, [form.farmer_id])
+  }, [farmerId, setValue, getValues])
 
   // Default to first active machine-based service
   useEffect(() => {
-    if (!form.rental_service_id && services.data?.length) {
+    if (!rentalServiceId && services.data?.length) {
       const first = services.data.find((s) => s.requires_machine) || services.data[0]
-      setForm((prev) => ({ ...prev, rental_service_id: first.id }))
+      setValue('rental_service_id', first.id)
     }
-  }, [services.data, form.rental_service_id])
+  }, [services.data, rentalServiceId, setValue])
 
-  const selectedField = fields.find((f) => f.id === form.field_id)
-  const selectedService = (services.data || []).find((s) => s.id === form.rental_service_id)
+  const selectedField = fields.find((f) => f.id === fieldId)
+  const selectedService = (services.data || []).find((s) => s.id === rentalServiceId)
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    const errs = {}
-    if (!form.farmer_id) errs.farmer_id = 'Select a farmer.'
-    if (!form.field_id) errs.field_id = 'Select a field (add one on the farmer profile if needed).'
-    if (!form.rental_service_id) errs.rental_service_id = 'Select a rental service.'
-    if (!form.crop.trim()) errs.crop = 'Select the crop.'
-    if (form.requested_quantity && !isPositiveNumber(form.requested_quantity)) {
-      errs.requested_quantity = 'Requested quantity must be greater than zero.'
-    }
-    const startIso = fromISTDateTimeLocal(form.requested_start)
-    const endIso = fromISTDateTimeLocal(form.requested_end)
-    const dateErr = validateDateRange(startIso, endIso)
-    if (dateErr) errs.requested_end = dateErr
-
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs)
-      return
-    }
-    setErrors({})
-    setSubmitting(true)
+  const onSubmit = async (values) => {
     try {
       const created = await bookingApi.createBooking({
-        farmer_id: form.farmer_id,
-        field_id: form.field_id,
-        rental_service_id: form.rental_service_id,
-        request_source: form.request_source,
-        crop: form.crop.trim().toLowerCase(),
-        requested_start_at: startIso,
-        requested_end_at: endIso,
-        requested_quantity: form.requested_quantity
-          ? Number(form.requested_quantity)
-          : selectedField?.area_acres ?? 1,
+        farmer_id: values.farmer_id,
+        field_id: values.field_id,
+        rental_service_id: values.rental_service_id,
+        request_source: values.request_source,
+        crop: values.crop.toLowerCase(),
+        requested_start_at: fromISTDateTimeLocal(values.requested_start),
+        requested_end_at: fromISTDateTimeLocal(values.requested_end),
+        requested_quantity:
+          values.requested_quantity !== ''
+            ? Number(values.requested_quantity)
+            : selectedField?.area_acres ?? 1,
         area_acres_snapshot: selectedField?.area_acres ?? null,
-        notes: form.notes.trim() || null,
+        notes: values.notes || null,
       })
       toast.success(
         `Added to queue as ${created.booking_code} (position #${created.queue_position ?? '—'}).`,
@@ -172,8 +166,6 @@ export function NewBookingPage() {
       navigate(`/bookings/${created.id}`)
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSubmitting(false)
     }
   }
 
@@ -195,8 +187,12 @@ export function NewBookingPage() {
             description="All requested times use Asia/Kolkata (IST). No automated WhatsApp or telephony capture."
           />
           <CardBody>
-            <form id="new-booking-form" onSubmit={handleSubmit} className="space-y-6">
-              {/* Section 1: Farmer & Field */}
+            <form
+              id="new-booking-form"
+              onSubmit={handleSubmit(onSubmit)}
+              noValidate
+              className="space-y-6"
+            >
               <FormSection
                 title="Farmer & Field"
                 description="Search by farmer name or phone number to select a saved record."
@@ -210,13 +206,18 @@ export function NewBookingPage() {
                 />
 
                 <FormGrid>
-                  <FormField label="Farmer" htmlFor="bk-farmer" required error={errors.farmer_id}>
+                  <FormField
+                    label="Farmer"
+                    htmlFor="bk-farmer"
+                    required
+                    error={errors.farmer_id?.message}
+                  >
                     <Select
                       id="bk-farmer"
-                      value={form.farmer_id}
-                      onChange={(e) =>
-                        setForm({ ...form, farmer_id: e.target.value, field_id: '' })
-                      }
+                      error={Boolean(errors.farmer_id)}
+                      {...register('farmer_id', {
+                        onChange: () => setValue('field_id', ''),
+                      })}
                     >
                       <option value="">
                         {farmers.loading ? 'Searching farmers…' : 'Select farmer…'}
@@ -246,13 +247,13 @@ export function NewBookingPage() {
                     label="Field (in acres)"
                     htmlFor="bk-field"
                     required
-                    error={errors.field_id}
+                    error={errors.field_id?.message}
                     hint={
-                      form.farmer_id && !fieldsLoading && fields.length === 0 ? (
+                      farmerId && !fieldsLoading && fields.length === 0 ? (
                         <span>
                           No fields saved yet.{' '}
                           <Link
-                            to={`/farmers/${form.farmer_id}`}
+                            to={`/farmers/${farmerId}`}
                             className="font-semibold text-forest-700 underline"
                           >
                             Add a field first
@@ -264,21 +265,19 @@ export function NewBookingPage() {
                   >
                     <Select
                       id="bk-field"
-                      value={form.field_id}
-                      disabled={!form.farmer_id || fieldsLoading}
-                      onChange={(e) => {
-                        const nextField = fields.find((f) => f.id === e.target.value)
-                        setForm({
-                          ...form,
-                          field_id: e.target.value,
-                          requested_quantity: nextField
-                            ? String(nextField.area_acres)
-                            : form.requested_quantity,
-                        })
-                      }}
+                      disabled={!farmerId || fieldsLoading}
+                      error={Boolean(errors.field_id)}
+                      {...register('field_id', {
+                        onChange: (e) => {
+                          const nextField = fields.find((f) => f.id === e.target.value)
+                          if (nextField) {
+                            setValue('requested_quantity', String(nextField.area_acres))
+                          }
+                        },
+                      })}
                     >
                       <option value="">
-                        {!form.farmer_id
+                        {!farmerId
                           ? 'Select farmer first'
                           : fieldsLoading
                             ? 'Loading fields…'
@@ -294,22 +293,19 @@ export function NewBookingPage() {
                 </FormGrid>
               </FormSection>
 
-              {/* Section 2: Service & Work Details */}
               <FormSection title="Service & Work Details">
                 <FormGrid>
                   <FormField
                     label="Rental service"
                     htmlFor="bk-service"
                     required
-                    error={errors.rental_service_id}
+                    error={errors.rental_service_id?.message}
                     hint={selectedService?.description || null}
                   >
                     <Select
                       id="bk-service"
-                      value={form.rental_service_id}
-                      onChange={(e) =>
-                        setForm({ ...form, rental_service_id: e.target.value })
-                      }
+                      error={Boolean(errors.rental_service_id)}
+                      {...register('rental_service_id')}
                     >
                       {(services.data || [])
                         .filter((s) => s.requires_machine)
@@ -326,13 +322,7 @@ export function NewBookingPage() {
                     htmlFor="bk-source"
                     hint="Manual staff record for calls or WhatsApp notes."
                   >
-                    <Select
-                      id="bk-source"
-                      value={form.request_source}
-                      onChange={(e) =>
-                        setForm({ ...form, request_source: e.target.value })
-                      }
-                    >
+                    <Select id="bk-source" {...register('request_source')}>
                       {REQUEST_SOURCE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
@@ -343,12 +333,13 @@ export function NewBookingPage() {
                 </FormGrid>
 
                 <FormGrid>
-                  <FormField label="Crop" htmlFor="bk-crop" required error={errors.crop}>
-                    <Select
-                      id="bk-crop"
-                      value={form.crop}
-                      onChange={(e) => setForm({ ...form, crop: e.target.value })}
-                    >
+                  <FormField
+                    label="Crop"
+                    htmlFor="bk-crop"
+                    required
+                    error={errors.crop?.message}
+                  >
+                    <Select id="bk-crop" {...register('crop')}>
                       {CROP_SUGGESTIONS.map((c) => (
                         <option key={c} value={c} className="capitalize">
                           {c.charAt(0).toUpperCase() + c.slice(1)}
@@ -360,46 +351,35 @@ export function NewBookingPage() {
                   <FormField
                     label={`Requested quantity (${selectedService?.billing_unit || 'unit'})`}
                     htmlFor="bk-qty"
-                    error={errors.requested_quantity}
+                    error={errors.requested_quantity?.message}
                   >
                     <Input
                       id="bk-qty"
                       type="number"
                       step="0.25"
                       min="0.25"
-                      value={form.requested_quantity}
-                      onChange={(e) =>
-                        setForm({ ...form, requested_quantity: e.target.value })
-                      }
                       suffix={selectedService?.billing_unit || 'unit'}
+                      error={Boolean(errors.requested_quantity)}
+                      {...register('requested_quantity')}
                     />
                   </FormField>
                 </FormGrid>
               </FormSection>
 
-              {/* Section 3: Requested Window & Notes */}
               <FormSection title="Requested Time Window & Notes">
                 <FormGrid>
                   <FormField label="Requested start" htmlFor="bk-start">
-                    <DateTimeInput
-                      id="bk-start"
-                      value={form.requested_start}
-                      onChange={(e) =>
-                        setForm({ ...form, requested_start: e.target.value })
-                      }
-                    />
+                    <DateTimeInput id="bk-start" {...register('requested_start')} />
                   </FormField>
                   <FormField
                     label="Requested end"
                     htmlFor="bk-end"
-                    error={errors.requested_end}
+                    error={errors.requested_end?.message}
                   >
                     <DateTimeInput
                       id="bk-end"
-                      value={form.requested_end}
-                      onChange={(e) =>
-                        setForm({ ...form, requested_end: e.target.value })
-                      }
+                      error={Boolean(errors.requested_end)}
+                      {...register('requested_end')}
                     />
                   </FormField>
                 </FormGrid>
@@ -407,10 +387,9 @@ export function NewBookingPage() {
                 <FormField label="Staff notes" htmlFor="bk-notes">
                   <Textarea
                     id="bk-notes"
-                    value={form.notes}
-                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
                     placeholder="Summary of phone call or WhatsApp voice note, soil moisture, access notes…"
                     rows={3}
+                    {...register('notes')}
                   />
                 </FormField>
               </FormSection>
@@ -421,7 +400,7 @@ export function NewBookingPage() {
                     Cancel
                   </Button>
                 </Link>
-                <Button type="submit" size="md" loading={submitting}>
+                <Button type="submit" size="md" loading={isSubmitting}>
                   Create &amp; Add to Queue
                 </Button>
               </div>
@@ -429,7 +408,6 @@ export function NewBookingPage() {
           </CardBody>
         </Card>
 
-        {/* Reference summary */}
         <div className="space-y-4 lg:col-span-4">
           <Card className="p-5">
             <h3 className="text-sm font-semibold text-charcoal">Booking Snapshot</h3>

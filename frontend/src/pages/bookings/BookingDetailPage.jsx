@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { bookingApi } from '../../services/bookingApi'
 import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
 import { CROP_SUGGESTIONS, REQUEST_SOURCE_LABELS } from '../../constants/domain'
+import { editBookingSchema } from '../../utils/schemas'
 import {
   formatAcres,
   formatDateTime,
@@ -13,7 +16,6 @@ import {
   fromISTDateTimeLocal,
   toISTDateTimeLocal,
 } from '../../utils/format'
-import { isPositiveNumber, validateDateRange } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -56,10 +58,20 @@ export function BookingDetailPage() {
 
   const [showConfirmModal, setShowConfirmModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
-  const [editForm, setEditForm] = useState({})
-  const [editError, setEditError] = useState('')
+  const [editServerError, setEditServerError] = useState('')
   const [cancelAction, setCancelAction] = useState(null) // 'cancel' | 'reject' | 'cancel_assignment'
   const [actionLoading, setActionLoading] = useState(false)
+
+  const editForm = useForm({
+    resolver: zodResolver(editBookingSchema),
+    defaultValues: {
+      crop: 'other',
+      requested_quantity: '',
+      requested_start: '',
+      requested_end: '',
+      notes: '',
+    },
+  })
 
   if (detail.loading) return <PageLoader label="Loading booking…" />
   if (detail.error) {
@@ -83,49 +95,33 @@ export function BookingDetailPage() {
   const canEdit = !['completed', 'cancelled', 'rejected'].includes(b.status)
 
   const openEditModal = () => {
-    setEditForm({
+    editForm.reset({
       crop: b.crop || 'other',
       requested_quantity: b.requested_quantity ?? '',
       requested_start: toISTDateTimeLocal(b.requested_start_at),
       requested_end: toISTDateTimeLocal(b.requested_end_at),
       notes: b.notes || '',
     })
-    setEditError('')
+    setEditServerError('')
     setShowEditModal(true)
   }
 
-  const handleSaveEdit = async (e) => {
-    e.preventDefault()
-    const startIso = fromISTDateTimeLocal(editForm.requested_start)
-    const endIso = fromISTDateTimeLocal(editForm.requested_end)
-    const dateErr = validateDateRange(startIso, endIso)
-    if (dateErr) {
-      setEditError(dateErr)
-      return
-    }
-    if (editForm.requested_quantity !== '' && !isPositiveNumber(editForm.requested_quantity)) {
-      setEditError('Requested quantity must be greater than zero.')
-      return
-    }
-    setEditError('')
-    setActionLoading(true)
+  const onSaveEdit = async (values) => {
+    setEditServerError('')
     try {
       await bookingApi.updateBooking(b.id, {
-        crop: editForm.crop,
-        requested_quantity: editForm.requested_quantity
-          ? Number(editForm.requested_quantity)
-          : undefined,
-        requested_start_at: startIso,
-        requested_end_at: endIso,
-        notes: editForm.notes.trim() || null,
+        crop: values.crop,
+        requested_quantity:
+          values.requested_quantity !== '' ? Number(values.requested_quantity) : undefined,
+        requested_start_at: fromISTDateTimeLocal(values.requested_start),
+        requested_end_at: fromISTDateTimeLocal(values.requested_end),
+        notes: values.notes || null,
       })
       toast.success('Booking details updated.')
       setShowEditModal(false)
       detail.refetch()
     } catch (err) {
-      setEditError(err.message)
-    } finally {
-      setActionLoading(false)
+      setEditServerError(err.message)
     }
   }
 
@@ -504,26 +500,27 @@ export function BookingDetailPage() {
               size="sm"
               type="submit"
               form="edit-booking-form"
-              loading={actionLoading}
+              loading={editForm.formState.isSubmitting}
             >
               Save Changes
             </Button>
           </>
         }
       >
-        <form id="edit-booking-form" onSubmit={handleSaveEdit} className="space-y-4">
-          {editError && (
+        <form
+          id="edit-booking-form"
+          onSubmit={editForm.handleSubmit(onSaveEdit)}
+          noValidate
+          className="space-y-4"
+        >
+          {editServerError && (
             <p className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger">
-              {editError}
+              {editServerError}
             </p>
           )}
           <FormGrid>
             <FormField label="Crop" htmlFor="eb-crop">
-              <Select
-                id="eb-crop"
-                value={editForm.crop || 'other'}
-                onChange={(e) => setEditForm({ ...editForm, crop: e.target.value })}
-              >
+              <Select id="eb-crop" {...editForm.register('crop')}>
                 {CROP_SUGGESTIONS.map((c) => (
                   <option key={c} value={c} className="capitalize">
                     {c.charAt(0).toUpperCase() + c.slice(1)}
@@ -534,49 +531,39 @@ export function BookingDetailPage() {
             <FormField
               label={`Requested quantity (${b.billing_unit})`}
               htmlFor="eb-qty"
+              error={editForm.formState.errors.requested_quantity?.message}
             >
               <Input
                 id="eb-qty"
                 type="number"
                 step="0.25"
                 min="0.25"
-                value={editForm.requested_quantity ?? ''}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, requested_quantity: e.target.value })
-                }
                 suffix={b.billing_unit}
+                error={Boolean(editForm.formState.errors.requested_quantity)}
+                {...editForm.register('requested_quantity')}
               />
             </FormField>
           </FormGrid>
 
           <FormGrid>
             <FormField label="Requested start" htmlFor="eb-start">
-              <DateTimeInput
-                id="eb-start"
-                value={editForm.requested_start || ''}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, requested_start: e.target.value })
-                }
-              />
+              <DateTimeInput id="eb-start" {...editForm.register('requested_start')} />
             </FormField>
-            <FormField label="Requested end" htmlFor="eb-end">
+            <FormField
+              label="Requested end"
+              htmlFor="eb-end"
+              error={editForm.formState.errors.requested_end?.message}
+            >
               <DateTimeInput
                 id="eb-end"
-                value={editForm.requested_end || ''}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, requested_end: e.target.value })
-                }
+                error={Boolean(editForm.formState.errors.requested_end)}
+                {...editForm.register('requested_end')}
               />
             </FormField>
           </FormGrid>
 
           <FormField label="Notes" htmlFor="eb-notes">
-            <Textarea
-              id="eb-notes"
-              rows={3}
-              value={editForm.notes || ''}
-              onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
-            />
+            <Textarea id="eb-notes" rows={3} {...editForm.register('notes')} />
           </FormField>
         </form>
       </Modal>

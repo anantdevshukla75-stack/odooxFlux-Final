@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { bookingApi } from '../../services/bookingApi'
 import { useToast } from '../../context/ToastContext'
+import { rescheduleSchema } from '../../utils/schemas'
 import {
   formatTimeRange,
   fromISTDateTimeLocal,
   toISTDateTimeLocal,
 } from '../../utils/format'
-import { validateDateRange } from '../../utils/validation'
 import { Drawer } from '../../components/ui/Drawer'
 import { Button } from '../../components/ui/Button'
 import { StatusBadge } from '../../components/ui/Badge'
@@ -18,42 +20,56 @@ import { IconAlertCircle, IconArrowRight } from '../../components/ui/Icons'
 
 /**
  * Slide-over drawer for inspecting, rescheduling, or releasing an existing assignment.
- * Uses POST /assignments/{assignment_id}/reschedule and /cancel.
+ * Uses react-hook-form + zod and POST /assignments/{assignment_id}/reschedule & /cancel.
  */
 export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
   const toast = useToast()
-  const [machineId, setMachineId] = useState('')
-  const [operatorId, setOperatorId] = useState('')
-  const [startLocal, setStartLocal] = useState('')
-  const [endLocal, setEndLocal] = useState('')
-  const [bufferBefore, setBufferBefore] = useState('30')
-  const [bufferAfter, setBufferAfter] = useState('30')
   const [conflict, setConflict] = useState(null)
   const [availability, setAvailability] = useState(null)
   const [checking, setChecking] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [releasing, setReleasing] = useState(false)
   const [showReleaseConfirm, setShowReleaseConfirm] = useState(false)
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    getValues,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(rescheduleSchema),
+    defaultValues: {
+      machine_id: '',
+      operator_id: '',
+      start_local: '',
+      end_local: '',
+      buffer_before_minutes: 30,
+      buffer_after_minutes: 30,
+    },
+  })
 
   useEffect(() => {
     if (!assignment) return
-    setMachineId(assignment.machine_id || '')
-    setOperatorId(assignment.operator_id || '')
-    setStartLocal(toISTDateTimeLocal(assignment.start_at))
-    setEndLocal(toISTDateTimeLocal(assignment.end_at))
-    setBufferBefore(String(assignment.buffer_before_minutes ?? 30))
-    setBufferAfter(String(assignment.buffer_after_minutes ?? 30))
+    reset({
+      machine_id: assignment.machine_id || '',
+      operator_id: assignment.operator_id || '',
+      start_local: toISTDateTimeLocal(assignment.start_at),
+      end_local: toISTDateTimeLocal(assignment.end_at),
+      buffer_before_minutes: assignment.buffer_before_minutes ?? 30,
+      buffer_after_minutes: assignment.buffer_after_minutes ?? 30,
+    })
     setConflict(null)
     setAvailability(null)
-  }, [assignment])
+  }, [assignment, reset])
 
-  const startIso = fromISTDateTimeLocal(startLocal)
-  const endIso = fromISTDateTimeLocal(endLocal)
-  const dateErr = validateDateRange(startIso, endIso)
   const canModify = assignment?.status === 'scheduled'
 
   const handleCheckAvailability = async () => {
-    if (!startIso || !endIso || dateErr) {
-      toast.error(dateErr || 'Enter valid start and end times first.')
+    const vals = getValues()
+    const startIso = fromISTDateTimeLocal(vals.start_local)
+    const endIso = fromISTDateTimeLocal(vals.end_local)
+    if (!startIso || !endIso || new Date(endIso) <= new Date(startIso)) {
+      toast.error('Enter valid start and end times first.')
       return
     }
     setChecking(true)
@@ -62,8 +78,8 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
       const res = await bookingApi.getAvailability({
         start_at: startIso,
         end_at: endIso,
-        buffer_before_minutes: bufferBefore,
-        buffer_after_minutes: bufferAfter,
+        buffer_before_minutes: vals.buffer_before_minutes,
+        buffer_after_minutes: vals.buffer_after_minutes,
       })
       setAvailability(res)
     } catch (err) {
@@ -73,23 +89,17 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
     }
   }
 
-  const handleReschedule = async (e) => {
-    e.preventDefault()
+  const onReschedule = async (values) => {
     if (!assignment) return
-    if (!startIso || !endIso || dateErr) {
-      setConflict({ message: dateErr || 'Valid start and end times are required.' })
-      return
-    }
-    setSaving(true)
     setConflict(null)
     try {
       await bookingApi.rescheduleAssignment(assignment.id, {
-        machine_id: machineId || assignment.machine_id,
-        operator_id: operatorId || assignment.operator_id,
-        start_at: startIso,
-        end_at: endIso,
-        buffer_before_minutes: Number(bufferBefore) || 0,
-        buffer_after_minutes: Number(bufferAfter) || 0,
+        machine_id: values.machine_id || assignment.machine_id,
+        operator_id: values.operator_id || assignment.operator_id,
+        start_at: fromISTDateTimeLocal(values.start_local),
+        end_at: fromISTDateTimeLocal(values.end_local),
+        buffer_before_minutes: values.buffer_before_minutes,
+        buffer_after_minutes: values.buffer_after_minutes,
       })
       toast.success(`Rescheduled ${assignment.booking_code}.`)
       onUpdated?.()
@@ -100,14 +110,12 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
         message: err.message,
         items: err.raw?.detail?.conflicts || null,
       })
-    } finally {
-      setSaving(false)
     }
   }
 
   const handleRelease = async (reason) => {
     if (!assignment) return
-    setSaving(true)
+    setReleasing(true)
     try {
       await bookingApi.cancelAssignment(assignment.id, { reason })
       toast.success(`Released allocation for ${assignment.booking_code}.`)
@@ -117,7 +125,7 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
     } catch (err) {
       toast.error(err.message)
     } finally {
-      setSaving(false)
+      setReleasing(false)
     }
   }
 
@@ -154,7 +162,7 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
                   size="sm"
                   type="submit"
                   form="reschedule-form"
-                  loading={saving}
+                  loading={isSubmitting}
                 >
                   Confirm Reschedule
                 </Button>
@@ -188,51 +196,66 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
             </Link>
 
             {canModify ? (
-              <form id="reschedule-form" onSubmit={handleReschedule} className="space-y-4">
+              <form
+                id="reschedule-form"
+                onSubmit={handleSubmit(onReschedule)}
+                noValidate
+                className="space-y-4"
+              >
                 <FormGrid>
-                  <FormField label="New start time" htmlFor="rs-start" required>
+                  <FormField
+                    label="New start time"
+                    htmlFor="rs-start"
+                    required
+                    error={errors.start_local?.message}
+                  >
                     <DateTimeInput
                       id="rs-start"
-                      value={startLocal}
-                      onChange={(e) => {
-                        setStartLocal(e.target.value)
-                        setConflict(null)
-                      }}
+                      error={Boolean(errors.start_local)}
+                      {...register('start_local', { onChange: () => setConflict(null) })}
                     />
                   </FormField>
-                  <FormField label="New end time" htmlFor="rs-end" required error={dateErr}>
+                  <FormField
+                    label="New end time"
+                    htmlFor="rs-end"
+                    required
+                    error={errors.end_local?.message}
+                  >
                     <DateTimeInput
                       id="rs-end"
-                      value={endLocal}
-                      onChange={(e) => {
-                        setEndLocal(e.target.value)
-                        setConflict(null)
-                      }}
+                      error={Boolean(errors.end_local)}
+                      {...register('end_local', { onChange: () => setConflict(null) })}
                     />
                   </FormField>
                 </FormGrid>
 
                 <FormGrid>
-                  <FormField label="Buffer before" htmlFor="rs-buf-b">
+                  <FormField
+                    label="Buffer before"
+                    htmlFor="rs-buf-b"
+                    error={errors.buffer_before_minutes?.message}
+                  >
                     <Input
                       id="rs-buf-b"
                       type="number"
                       min="0"
                       step="5"
-                      value={bufferBefore}
-                      onChange={(e) => setBufferBefore(e.target.value)}
                       suffix="min"
+                      {...register('buffer_before_minutes')}
                     />
                   </FormField>
-                  <FormField label="Buffer after" htmlFor="rs-buf-a">
+                  <FormField
+                    label="Buffer after"
+                    htmlFor="rs-buf-a"
+                    error={errors.buffer_after_minutes?.message}
+                  >
                     <Input
                       id="rs-buf-a"
                       type="number"
                       min="0"
                       step="5"
-                      value={bufferAfter}
-                      onChange={(e) => setBufferAfter(e.target.value)}
                       suffix="min"
+                      {...register('buffer_after_minutes')}
                     />
                   </FormField>
                 </FormGrid>
@@ -250,26 +273,26 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
 
                 {availability && (
                   <FormGrid>
-                    <FormField label="Machine" htmlFor="rs-mac">
-                      <Select
-                        id="rs-mac"
-                        value={machineId}
-                        onChange={(e) => setMachineId(e.target.value)}
-                      >
+                    <FormField
+                      label="Machine"
+                      htmlFor="rs-mac"
+                      error={errors.machine_id?.message}
+                    >
+                      <Select id="rs-mac" {...register('machine_id')}>
                         {(availability.machines || []).map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name} ({m.asset_code}) —{' '}
-                            {m.is_available ? 'Free' : `Conflict`}
+                            {m.is_available ? 'Free' : 'Conflict'}
                           </option>
                         ))}
                       </Select>
                     </FormField>
-                    <FormField label="Operator" htmlFor="rs-op">
-                      <Select
-                        id="rs-op"
-                        value={operatorId}
-                        onChange={(e) => setOperatorId(e.target.value)}
-                      >
+                    <FormField
+                      label="Operator"
+                      htmlFor="rs-op"
+                      error={errors.operator_id?.message}
+                    >
+                      <Select id="rs-op" {...register('operator_id')}>
                         {(availability.operators || []).map((op) => (
                           <option key={op.id} value={op.id}>
                             {op.full_name} — {op.is_available ? 'Free' : 'Busy'}
@@ -320,7 +343,7 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
         open={showReleaseConfirm}
         onClose={() => setShowReleaseConfirm(false)}
         onConfirm={handleRelease}
-        loading={saving}
+        loading={releasing}
         requireReason
         title="Release Allocation?"
         description="The machine and operator slot will be freed and the booking returned to confirmed status."

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { fleetApi } from '../../services/fleetApi'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
@@ -9,6 +11,7 @@ import {
   MACHINE_TYPES,
   MACHINE_TYPE_LABELS,
 } from '../../constants/domain'
+import { machineCreateSchema, machineQuickUpdateSchema } from '../../utils/schemas'
 import { formatHours } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -16,6 +19,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
 import { FormField, Input, Select } from '../../components/ui/Input'
+import { FormGrid } from '../../components/ui/FormLayout'
 import { Modal } from '../../components/ui/Modal'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
@@ -39,67 +43,61 @@ export function MachinesPage() {
   const villages = useAsync(() => farmerApi.listVillages(), [])
 
   const [showCreate, setShowCreate] = useState(false)
-  const [createForm, setCreateForm] = useState({
-    asset_code: '',
-    name: '',
-    machine_type: 'tractor',
-    compatible_service_id: '',
-    make_model: '',
-    current_meter_hours: '0',
-    next_service_due_hours: '',
-    village_id: '',
-  })
-  const [saving, setSaving] = useState(false)
-
   const [editing, setEditing] = useState(null)
-  const [editStatus, setEditStatus] = useState('available')
-  const [editMeter, setEditMeter] = useState('')
 
-  const handleCreate = async (e) => {
-    e.preventDefault()
-    if (!createForm.asset_code.trim() || !createForm.name.trim()) {
-      toast.error('Asset code and machine name are required.')
-      return
-    }
-    setSaving(true)
+  const createForm = useForm({
+    resolver: zodResolver(machineCreateSchema),
+    defaultValues: {
+      asset_code: '',
+      name: '',
+      machine_type: 'tractor',
+      compatible_service_id: '',
+      make_model: '',
+      current_meter_hours: 0,
+      next_service_due_hours: '',
+      village_id: '',
+    },
+  })
+
+  const updateForm = useForm({
+    resolver: zodResolver(machineQuickUpdateSchema),
+    defaultValues: { status: 'available', current_meter_hours: 0 },
+  })
+
+  const onCreate = async (values) => {
     try {
       await fleetApi.createMachine({
-        asset_code: createForm.asset_code.trim(),
-        name: createForm.name.trim(),
-        machine_type: createForm.machine_type,
-        compatible_service_id: createForm.compatible_service_id || null,
-        make_model: createForm.make_model.trim() || null,
-        current_meter_hours: Number(createForm.current_meter_hours || 0),
-        next_service_due_hours: createForm.next_service_due_hours
-          ? Number(createForm.next_service_due_hours)
-          : null,
-        village_id: createForm.village_id || null,
+        asset_code: values.asset_code,
+        name: values.name,
+        machine_type: values.machine_type,
+        compatible_service_id: values.compatible_service_id || null,
+        make_model: values.make_model || null,
+        current_meter_hours: values.current_meter_hours,
+        next_service_due_hours:
+          values.next_service_due_hours === '' || values.next_service_due_hours == null
+            ? null
+            : Number(values.next_service_due_hours),
+        village_id: values.village_id || null,
       })
       toast.success('Machine registered in fleet.')
       setShowCreate(false)
       machines.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
-  const handleUpdateStatus = async (e) => {
-    e.preventDefault()
-    setSaving(true)
+  const onQuickUpdate = async (values) => {
     try {
       await fleetApi.updateMachine(editing.id, {
-        status: editStatus,
-        current_meter_hours: editMeter ? Number(editMeter) : undefined,
+        status: values.status,
+        current_meter_hours: values.current_meter_hours,
       })
-      toast.success(`${editing.name} updated to ${editStatus}.`)
+      toast.success(`${editing.name} updated to ${values.status}.`)
       setEditing(null)
       machines.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -112,13 +110,13 @@ export function MachinesPage() {
           <Button
             size="sm"
             onClick={() => {
-              setCreateForm({
+              createForm.reset({
                 asset_code: '',
                 name: '',
                 machine_type: 'tractor',
                 compatible_service_id: services.data?.[0]?.id || '',
                 make_model: '',
-                current_meter_hours: '0',
+                current_meter_hours: 0,
                 next_service_due_hours: '',
                 village_id: villages.data?.[0]?.id || '',
               })
@@ -226,8 +224,10 @@ export function MachinesPage() {
                       onClick={(e) => {
                         e.stopPropagation()
                         setEditing(m)
-                        setEditStatus(m.status)
-                        setEditMeter(String(m.current_meter_hours))
+                        updateForm.reset({
+                          status: m.status,
+                          current_meter_hours: String(m.current_meter_hours),
+                        })
                       }}
                     >
                       Update
@@ -249,39 +249,55 @@ export function MachinesPage() {
             <Button variant="outline" size="sm" onClick={() => setShowCreate(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="machine-create-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="machine-create-form"
+              loading={createForm.formState.isSubmitting}
+            >
               Save Machine
             </Button>
           </>
         }
       >
-        <form id="machine-create-form" onSubmit={handleCreate} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Asset code" htmlFor="mac-code" required>
+        <form
+          id="machine-create-form"
+          onSubmit={createForm.handleSubmit(onCreate)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormGrid>
+            <FormField
+              label="Asset code"
+              htmlFor="mac-code"
+              required
+              error={createForm.formState.errors.asset_code?.message}
+            >
               <Input
                 id="mac-code"
-                value={createForm.asset_code}
-                onChange={(e) => setCreateForm({ ...createForm, asset_code: e.target.value })}
                 placeholder="TR-09"
+                error={Boolean(createForm.formState.errors.asset_code)}
+                {...createForm.register('asset_code')}
               />
             </FormField>
-            <FormField label="Machine name" htmlFor="mac-name" required>
+            <FormField
+              label="Machine name"
+              htmlFor="mac-name"
+              required
+              error={createForm.formState.errors.name?.message}
+            >
               <Input
                 id="mac-name"
-                value={createForm.name}
-                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
                 placeholder="Tractor 09"
+                error={Boolean(createForm.formState.errors.name)}
+                {...createForm.register('name')}
               />
             </FormField>
-          </div>
+          </FormGrid>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormGrid>
             <FormField label="Machine type" htmlFor="mac-type">
-              <Select
-                id="mac-type"
-                value={createForm.machine_type}
-                onChange={(e) => setCreateForm({ ...createForm, machine_type: e.target.value })}
-              >
+              <Select id="mac-type" {...createForm.register('machine_type')}>
                 {MACHINE_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
@@ -290,13 +306,7 @@ export function MachinesPage() {
               </Select>
             </FormField>
             <FormField label="Compatible service" htmlFor="mac-srv">
-              <Select
-                id="mac-srv"
-                value={createForm.compatible_service_id}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, compatible_service_id: e.target.value })
-                }
-              >
+              <Select id="mac-srv" {...createForm.register('compatible_service_id')}>
                 <option value="">None / unassigned</option>
                 {(services.data || []).map((s) => (
                   <option key={s.id} value={s.id}>
@@ -305,23 +315,18 @@ export function MachinesPage() {
                 ))}
               </Select>
             </FormField>
-          </div>
+          </FormGrid>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormGrid>
             <FormField label="Make & model" htmlFor="mac-model">
               <Input
                 id="mac-model"
-                value={createForm.make_model}
-                onChange={(e) => setCreateForm({ ...createForm, make_model: e.target.value })}
                 placeholder="e.g. Mahindra 575 DI"
+                {...createForm.register('make_model')}
               />
             </FormField>
             <FormField label="Base village" htmlFor="mac-vil">
-              <Select
-                id="mac-vil"
-                value={createForm.village_id}
-                onChange={(e) => setCreateForm({ ...createForm, village_id: e.target.value })}
-              >
+              <Select id="mac-vil" {...createForm.register('village_id')}>
                 <option value="">Unassigned</option>
                 {(villages.data || []).map((v) => (
                   <option key={v.id} value={v.id}>
@@ -330,37 +335,39 @@ export function MachinesPage() {
                 ))}
               </Select>
             </FormField>
-          </div>
+          </FormGrid>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Current meter hours" htmlFor="mac-meter">
+          <FormGrid>
+            <FormField
+              label="Current meter hours"
+              htmlFor="mac-meter"
+              error={createForm.formState.errors.current_meter_hours?.message}
+            >
               <Input
                 id="mac-meter"
                 type="number"
                 min="0"
                 step="0.5"
-                value={createForm.current_meter_hours}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, current_meter_hours: e.target.value })
-                }
                 suffix="hrs"
+                {...createForm.register('current_meter_hours')}
               />
             </FormField>
-            <FormField label="Next service due" htmlFor="mac-due">
+            <FormField
+              label="Next service due"
+              htmlFor="mac-due"
+              error={createForm.formState.errors.next_service_due_hours?.message}
+            >
               <Input
                 id="mac-due"
                 type="number"
                 min="0"
                 step="1"
-                value={createForm.next_service_due_hours}
-                onChange={(e) =>
-                  setCreateForm({ ...createForm, next_service_due_hours: e.target.value })
-                }
                 placeholder="Optional"
                 suffix="hrs"
+                {...createForm.register('next_service_due_hours')}
               />
             </FormField>
-          </div>
+          </FormGrid>
         </form>
       </Modal>
 
@@ -375,19 +382,25 @@ export function MachinesPage() {
             <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="machine-status-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="machine-status-form"
+              loading={updateForm.formState.isSubmitting}
+            >
               Save Update
             </Button>
           </>
         }
       >
-        <form id="machine-status-form" onSubmit={handleUpdateStatus} className="space-y-4">
+        <form
+          id="machine-status-form"
+          onSubmit={updateForm.handleSubmit(onQuickUpdate)}
+          noValidate
+          className="space-y-4"
+        >
           <FormField label="Operational status" htmlFor="edit-mac-status">
-            <Select
-              id="edit-mac-status"
-              value={editStatus}
-              onChange={(e) => setEditStatus(e.target.value)}
-            >
+            <Select id="edit-mac-status" {...updateForm.register('status')}>
               {MACHINE_STATUS_OPTIONS.map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
@@ -395,15 +408,18 @@ export function MachinesPage() {
               ))}
             </Select>
           </FormField>
-          <FormField label="Current meter hours" htmlFor="edit-mac-meter">
+          <FormField
+            label="Current meter hours"
+            htmlFor="edit-mac-meter"
+            error={updateForm.formState.errors.current_meter_hours?.message}
+          >
             <Input
               id="edit-mac-meter"
               type="number"
               min="0"
               step="0.5"
-              value={editMeter}
-              onChange={(e) => setEditMeter(e.target.value)}
               suffix="hrs"
+              {...updateForm.register('current_meter_hours')}
             />
           </FormField>
         </form>

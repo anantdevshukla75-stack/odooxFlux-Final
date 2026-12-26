@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { reasonSchema } from '../../utils/schemas'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { FormField, Textarea } from '../ui/Input'
 
 /**
  * Reusable confirmation dialog for destructive or financially consequential actions.
- * Optionally requires a written reason (e.g., booking cancellation/rejection).
+ * Optionally requires a written reason validated via react-hook-form + zod.
  */
 export function ConfirmDialog({
   open,
@@ -21,24 +24,21 @@ export function ConfirmDialog({
   reasonPlaceholder = 'Enter a brief reason for this action…',
   loading = false,
 }) {
-  const [reason, setReason] = useState('')
-  const [reasonError, setReasonError] = useState('')
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
+    resolver: requireReason ? zodResolver(reasonSchema) : undefined,
+    defaultValues: { reason: '' },
+  })
 
   useEffect(() => {
-    if (open) {
-      setReason('')
-      setReasonError('')
-    }
-  }, [open])
+    if (open) reset({ reason: '' })
+  }, [open, reset])
 
-  const handleConfirm = () => {
-    if (requireReason && !reason.trim()) {
-      setReasonError('A reason is required to continue.')
-      return
-    }
-    setReasonError('')
-    onConfirm?.(reason.trim())
-  }
+  const submitWithReason = (values) => onConfirm?.(values.reason)
 
   return (
     <Modal
@@ -52,38 +52,48 @@ export function ConfirmDialog({
           <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
             {cancelLabel}
           </Button>
-          <Button
-            variant={variant}
-            size="sm"
-            loading={loading}
-            onClick={handleConfirm}
-          >
-            {confirmLabel}
-          </Button>
+          {requireReason ? (
+            <Button
+              variant={variant}
+              size="sm"
+              type="submit"
+              form="confirm-reason-form"
+              loading={loading}
+            >
+              {confirmLabel}
+            </Button>
+          ) : (
+            <Button
+              variant={variant}
+              size="sm"
+              loading={loading}
+              onClick={() => onConfirm?.('')}
+            >
+              {confirmLabel}
+            </Button>
+          )}
         </>
       }
     >
-      {requireReason && (
-        <FormField
-          label={reasonLabel}
-          htmlFor="confirm-reason"
-          required
-          error={reasonError}
-        >
-          <Textarea
-            id="confirm-reason"
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value)
-              if (reasonError) setReasonError('')
-            }}
-            placeholder={reasonPlaceholder}
-            rows={3}
-            autoFocus
-          />
-        </FormField>
-      )}
-      {!requireReason && (
+      {requireReason ? (
+        <form id="confirm-reason-form" onSubmit={handleSubmit(submitWithReason)}>
+          <FormField
+            label={reasonLabel}
+            htmlFor="confirm-reason"
+            required
+            error={errors.reason?.message}
+          >
+            <Textarea
+              id="confirm-reason"
+              placeholder={reasonPlaceholder}
+              rows={3}
+              autoFocus
+              error={Boolean(errors.reason)}
+              {...register('reason')}
+            />
+          </FormField>
+        </form>
+      ) : (
         <p className="text-sm text-charcoal-muted">
           Please confirm you want to proceed. This action will be recorded in the
           operations log.

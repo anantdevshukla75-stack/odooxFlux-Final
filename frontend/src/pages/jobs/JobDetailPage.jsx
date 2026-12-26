@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { jobApi } from '../../services/jobApi'
 import { invoiceApi } from '../../services/invoiceApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { CONFIRMATION_METHOD_OPTIONS } from '../../constants/domain'
+import { jobExecutionSchema } from '../../utils/schemas'
 import {
   formatAcres,
   formatDateTime,
@@ -13,7 +16,6 @@ import {
   formatINR,
   formatTimeRange,
 } from '../../utils/format'
-import { validateMeterRange } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -44,13 +46,24 @@ export function JobDetailPage() {
 
   const detail = useAsync(() => jobApi.getJob(jobId), [jobId])
 
-  const [form, setForm] = useState({
-    start_meter_hours: '',
-    end_meter_hours: '',
-    actual_area_acres: '',
-    non_billable_minutes: '0',
-    operator_notes: '',
+  const {
+    register,
+    handleSubmit,
+    reset,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(jobExecutionSchema),
+    defaultValues: {
+      start_meter_hours: '',
+      end_meter_hours: '',
+      actual_area_acres: '',
+      non_billable_minutes: 0,
+      operator_notes: '',
+    },
   })
+
+  const watchedValues = watch()
   const [confirmMethod, setConfirmMethod] = useState('staff_assisted')
   const [confirmNote, setConfirmNote] = useState('')
   const [saving, setSaving] = useState(false)
@@ -69,7 +82,7 @@ export function JobDetailPage() {
   useEffect(() => {
     if (!detail.data) return
     const j = detail.data
-    setForm({
+    reset({
       start_meter_hours: j.start_meter_hours ?? '',
       end_meter_hours: j.end_meter_hours ?? '',
       actual_area_acres: j.actual_area_acres ?? '',
@@ -79,7 +92,7 @@ export function JobDetailPage() {
     if (j.farmer_confirmation_method) {
       setConfirmMethod(j.farmer_confirmation_method)
     }
-  }, [detail.data])
+  }, [detail.data, reset])
 
   useEffect(() => {
     return () => {
@@ -106,7 +119,6 @@ export function JobDetailPage() {
   const job = detail.data
   const isNotStarted = job.status === 'not_started'
   const isCompleted = job.status === 'completed'
-  const meterError = validateMeterRange(form.start_meter_hours, form.end_meter_hours)
 
   const handleStartJob = async () => {
     if (!job.assignment_id) {
@@ -115,9 +127,10 @@ export function JobDetailPage() {
     }
     setStarting(true)
     try {
+      const startVal = watchedValues.start_meter_hours
       const started = await jobApi.startJob(job.assignment_id, {
         start_meter_hours:
-          form.start_meter_hours !== '' ? Number(form.start_meter_hours) : undefined,
+          startVal !== '' && startVal != null ? Number(startVal) : undefined,
       })
       setShowStartConfirm(false)
       toast.success('Job started. Record readings as you work.')
@@ -129,30 +142,28 @@ export function JobDetailPage() {
     }
   }
 
-  const handleSaveReadings = async (e) => {
-    e.preventDefault()
-    if (meterError) {
-      toast.error(meterError)
-      return
-    }
-    setSaving(true)
+  const onSaveReadings = async (values) => {
     try {
       const updated = await jobApi.updateExecution(job.id, {
         start_meter_hours:
-          form.start_meter_hours === '' ? null : Number(form.start_meter_hours),
+          values.start_meter_hours === '' || values.start_meter_hours == null
+            ? null
+            : Number(values.start_meter_hours),
         end_meter_hours:
-          form.end_meter_hours === '' ? null : Number(form.end_meter_hours),
+          values.end_meter_hours === '' || values.end_meter_hours == null
+            ? null
+            : Number(values.end_meter_hours),
         actual_area_acres:
-          form.actual_area_acres === '' ? null : Number(form.actual_area_acres),
-        non_billable_minutes: Number(form.non_billable_minutes) || 0,
-        operator_notes: form.operator_notes,
+          values.actual_area_acres === '' || values.actual_area_acres == null
+            ? null
+            : Number(values.actual_area_acres),
+        non_billable_minutes: Number(values.non_billable_minutes) || 0,
+        operator_notes: values.operator_notes || '',
       })
       detail.setData(updated)
       toast.success('Job execution readings saved.')
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -332,19 +343,20 @@ export function JobDetailPage() {
             Start Job.
           </p>
           <div className="mx-auto mt-5 max-w-xs">
-            <FormField label="Start meter reading" htmlFor="start-init-meter">
+            <FormField
+              label="Start meter reading"
+              htmlFor="start-init-meter"
+              error={errors.start_meter_hours?.message}
+            >
               <Input
                 id="start-init-meter"
                 type="number"
                 step="0.25"
                 min="0"
                 inputMode="decimal"
-                value={form.start_meter_hours}
-                onChange={(e) =>
-                  setForm({ ...form, start_meter_hours: e.target.value })
-                }
                 suffix="hrs"
                 className="h-12 text-base"
+                {...register('start_meter_hours')}
               />
             </FormField>
             <Button
@@ -368,9 +380,13 @@ export function JobDetailPage() {
                 description={`Billed per ${job.billing_unit} · Agreed rate ${formatINR(job.agreed_rate)}/${job.billing_unit}`}
               />
               <CardBody>
-                <form onSubmit={handleSaveReadings} className="space-y-4">
+                <form onSubmit={handleSubmit(onSaveReadings)} noValidate className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <FormField label="Start meter reading" htmlFor="job-start-m">
+                    <FormField
+                      label="Start meter reading"
+                      htmlFor="job-start-m"
+                      error={errors.start_meter_hours?.message}
+                    >
                       <Input
                         id="job-start-m"
                         type="number"
@@ -378,19 +394,16 @@ export function JobDetailPage() {
                         min="0"
                         inputMode="decimal"
                         disabled={isCompleted}
-                        value={form.start_meter_hours}
-                        onChange={(e) =>
-                          setForm({ ...form, start_meter_hours: e.target.value })
-                        }
                         suffix="hrs"
                         className="h-12 text-base"
+                        {...register('start_meter_hours')}
                       />
                     </FormField>
 
                     <FormField
                       label="End meter reading"
                       htmlFor="job-end-m"
-                      error={meterError}
+                      error={errors.end_meter_hours?.message}
                     >
                       <Input
                         id="job-end-m"
@@ -399,12 +412,10 @@ export function JobDetailPage() {
                         min="0"
                         inputMode="decimal"
                         disabled={isCompleted}
-                        value={form.end_meter_hours}
-                        onChange={(e) =>
-                          setForm({ ...form, end_meter_hours: e.target.value })
-                        }
                         suffix="hrs"
+                        error={Boolean(errors.end_meter_hours)}
                         className="h-12 text-base"
+                        {...register('end_meter_hours')}
                       />
                     </FormField>
                   </div>
@@ -414,6 +425,7 @@ export function JobDetailPage() {
                       label="Actual area completed"
                       htmlFor="job-area"
                       hint={`Registered plot: ${formatAcres(job.field_area_acres)}`}
+                      error={errors.actual_area_acres?.message}
                     >
                       <Input
                         id="job-area"
@@ -422,12 +434,9 @@ export function JobDetailPage() {
                         min="0"
                         inputMode="decimal"
                         disabled={isCompleted}
-                        value={form.actual_area_acres}
-                        onChange={(e) =>
-                          setForm({ ...form, actual_area_acres: e.target.value })
-                        }
                         suffix="acres"
                         className="h-12 text-base"
+                        {...register('actual_area_acres')}
                       />
                     </FormField>
 
@@ -435,6 +444,7 @@ export function JobDetailPage() {
                       label="Non-billable waiting time"
                       htmlFor="job-nonbill"
                       hint="Wet-soil stuck/waiting time (OD-09 approval policy applies)"
+                      error={errors.non_billable_minutes?.message}
                     >
                       <Input
                         id="job-nonbill"
@@ -443,12 +453,9 @@ export function JobDetailPage() {
                         min="0"
                         inputMode="numeric"
                         disabled={isCompleted}
-                        value={form.non_billable_minutes}
-                        onChange={(e) =>
-                          setForm({ ...form, non_billable_minutes: e.target.value })
-                        }
                         suffix="min"
                         className="h-12 text-base"
+                        {...register('non_billable_minutes')}
                       />
                     </FormField>
                   </div>
@@ -458,11 +465,8 @@ export function JobDetailPage() {
                       id="job-notes"
                       rows={3}
                       disabled={isCompleted}
-                      value={form.operator_notes}
-                      onChange={(e) =>
-                        setForm({ ...form, operator_notes: e.target.value })
-                      }
                       placeholder="Explain wet-soil waits, field conditions, or boundary notes…"
+                      {...register('operator_notes')}
                     />
                   </FormField>
 
@@ -472,7 +476,7 @@ export function JobDetailPage() {
                         type="submit"
                         variant="secondary"
                         size="lg"
-                        loading={saving}
+                        loading={isSubmitting}
                         className="h-12 flex-1 text-base"
                       >
                         Save Readings
@@ -706,7 +710,7 @@ export function JobDetailPage() {
         loading={starting}
         variant="primary"
         title="Start Job Execution?"
-        description={`Start ${job.booking_code} on ${job.machine_name} with start meter ${form.start_meter_hours || 0} hrs.`}
+        description={`Start ${job.booking_code} on ${job.machine_name} with start meter ${watchedValues.start_meter_hours || 0} hrs.`}
         confirmLabel="Start Job"
       />
 
@@ -718,7 +722,7 @@ export function JobDetailPage() {
         loading={saving}
         variant="primary"
         title="Submit Job Completion?"
-        description={`Summary — Meter: ${form.start_meter_hours || '—'} → ${form.end_meter_hours || '—'} hrs · Area: ${form.actual_area_acres || '—'} ac · Photo: ${hasPhoto ? 'Attached' : 'Missing'} · Confirmation: ${job.farmer_confirmed ? 'Recorded' : 'Pending (status will be awaiting_confirmation)'}.`}
+        description={`Summary — Meter: ${watchedValues.start_meter_hours || '—'} → ${watchedValues.end_meter_hours || '—'} hrs · Area: ${watchedValues.actual_area_acres || '—'} ac · Photo: ${hasPhoto ? 'Attached' : 'Missing'} · Confirmation: ${job.farmer_confirmed ? 'Recorded' : 'Pending (status will be awaiting_confirmation)'}.`}
         confirmLabel="Confirm & Complete"
       />
     </PageTransition>

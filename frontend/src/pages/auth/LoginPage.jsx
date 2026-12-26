@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { canAccessPath, getDefaultRouteForRole } from '../../utils/roleRoutes'
-import { isValidPhone } from '../../utils/validation'
+import { loginSchema } from '../../utils/schemas'
 import { Button } from '../../components/ui/Button'
 import { FormField, Input } from '../../components/ui/Input'
 import { PageLoader } from '../../components/common/StateViews'
@@ -30,12 +32,18 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [phone, setPhone] = useState('')
-  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState({})
-  const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const [serverError, setServerError] = useState('')
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { phone: '', password: '' },
+  })
 
   if (isInitializing) {
     return (
@@ -54,31 +62,11 @@ export function LoginPage() {
     return <Navigate to={dest} replace />
   }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setError('')
+  const onSubmit = async (values) => {
+    setServerError('')
     clearSessionNotice()
-
-    const trimmedPhone = phone.trim()
-    const nextErrors = {}
-    if (!trimmedPhone) {
-      nextErrors.phone = 'Enter your registered phone number.'
-    } else if (!isValidPhone(trimmedPhone)) {
-      nextErrors.phone = 'Enter a valid 10-digit Indian mobile number.'
-    }
-    if (!password) {
-      nextErrors.password = 'Enter your password.'
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors)
-      return
-    }
-    setFieldErrors({})
-
-    setSubmitting(true)
     try {
-      const res = await login({ phone: trimmedPhone, password })
+      const res = await login(values)
       const role = res?.user?.role
       const fromPath = location.state?.from?.pathname
       const target =
@@ -89,20 +77,20 @@ export function LoginPage() {
       navigate(target, { replace: true })
     } catch (err) {
       if (err?.fieldErrors) {
-        setFieldErrors(err.fieldErrors)
+        Object.entries(err.fieldErrors).forEach(([field, msg]) => {
+          setError(field, { type: 'server', message: msg })
+        })
       }
-      if (err?.status === 401 || err?.code === 'INVALID_CREDENTIALS') {
-        setError('Invalid phone number or password. Please try again.')
-      } else {
-        setError(err?.message || 'Unable to sign in. Please check server connectivity.')
-      }
-    } finally {
-      setSubmitting(false)
+      setServerError(
+        err?.status === 401 || err?.code === 'INVALID_CREDENTIALS'
+          ? 'Invalid phone number or password. Please try again.'
+          : err?.message || 'Unable to sign in. Please check server connectivity.',
+      )
     }
   }
 
   const noticeMessage =
-    error ||
+    serverError ||
     (sessionExpired ? 'Your session expired. Please sign in again to continue.' : '') ||
     authError ||
     ''
@@ -186,12 +174,12 @@ export function LoginPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
               <FormField
                 label="Phone number"
                 htmlFor="login-phone"
                 required
-                error={fieldErrors.phone}
+                error={errors.phone?.message}
               >
                 <Input
                   id="login-phone"
@@ -199,15 +187,9 @@ export function LoginPage() {
                   inputMode="numeric"
                   autoComplete="username"
                   placeholder="9826011002"
-                  value={phone}
-                  error={Boolean(fieldErrors.phone)}
-                  onChange={(e) => {
-                    setPhone(e.target.value)
-                    if (fieldErrors.phone) {
-                      setFieldErrors((prev) => ({ ...prev, phone: undefined }))
-                    }
-                  }}
+                  error={Boolean(errors.phone)}
                   prefix={<IconPhone className="h-3.5 w-3.5" />}
+                  {...register('phone')}
                 />
               </FormField>
 
@@ -215,7 +197,7 @@ export function LoginPage() {
                 label="Password"
                 htmlFor="login-password"
                 required
-                error={fieldErrors.password}
+                error={errors.password?.message}
               >
                 <div className="relative">
                   <Input
@@ -223,15 +205,9 @@ export function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     placeholder="Enter password"
-                    value={password}
-                    error={Boolean(fieldErrors.password)}
-                    onChange={(e) => {
-                      setPassword(e.target.value)
-                      if (fieldErrors.password) {
-                        setFieldErrors((prev) => ({ ...prev, password: undefined }))
-                      }
-                    }}
+                    error={Boolean(errors.password)}
                     className="pr-10"
+                    {...register('password')}
                   />
                   <button
                     type="button"
@@ -251,10 +227,10 @@ export function LoginPage() {
               <Button
                 type="submit"
                 size="lg"
-                loading={submitting}
+                loading={isSubmitting}
                 className="mt-2 w-full"
               >
-                {submitting ? 'Signing in…' : 'Sign in'}
+                {isSubmitting ? 'Signing in…' : 'Sign in'}
               </Button>
             </form>
           </div>

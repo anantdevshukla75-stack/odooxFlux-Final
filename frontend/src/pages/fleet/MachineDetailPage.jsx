@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { fleetApi } from '../../services/fleetApi'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
@@ -8,6 +10,7 @@ import {
   MACHINE_STATUS_OPTIONS,
   MACHINE_TYPE_LABELS,
 } from '../../constants/domain'
+import { machineDetailEditSchema } from '../../utils/schemas'
 import { formatDateTime, formatHours } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -15,6 +18,7 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
 import { FormField, Input, Select } from '../../components/ui/Input'
+import { FormGrid } from '../../components/ui/FormLayout'
 import { Modal } from '../../components/ui/Modal'
 import { ErrorState, PageLoader } from '../../components/common/StateViews'
 import {
@@ -36,8 +40,23 @@ export function MachineDetailPage() {
   const services = useAsync(() => fleetApi.listServices(), [])
 
   const [showEdit, setShowEdit] = useState(false)
-  const [form, setForm] = useState({})
-  const [saving, setSaving] = useState(false)
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(machineDetailEditSchema),
+    defaultValues: {
+      name: '',
+      status: 'available',
+      village_id: '',
+      compatible_service_id: '',
+      current_meter_hours: 0,
+      next_service_due_hours: '',
+    },
+  })
 
   if (detail.loading) return <PageLoader label="Loading machine record…" />
   if (detail.error) {
@@ -58,7 +77,7 @@ export function MachineDetailPage() {
   const m = detail.data
 
   const openEdit = () => {
-    setForm({
+    reset({
       name: m.name,
       status: m.status,
       village_id: m.village_id || '',
@@ -70,27 +89,24 @@ export function MachineDetailPage() {
     setShowEdit(true)
   }
 
-  const handleSave = async (e) => {
-    e.preventDefault()
-    setSaving(true)
+  const onSave = async (values) => {
     try {
       const updated = await fleetApi.updateMachine(m.id, {
-        name: form.name.trim(),
-        status: form.status,
-        village_id: form.village_id || null,
-        compatible_service_id: form.compatible_service_id || null,
-        current_meter_hours: Number(form.current_meter_hours || 0),
-        next_service_due_hours: form.next_service_due_hours
-          ? Number(form.next_service_due_hours)
-          : null,
+        name: values.name,
+        status: values.status,
+        village_id: values.village_id || null,
+        compatible_service_id: values.compatible_service_id || null,
+        current_meter_hours: values.current_meter_hours,
+        next_service_due_hours:
+          values.next_service_due_hours === '' || values.next_service_due_hours == null
+            ? null
+            : Number(values.next_service_due_hours),
       })
       detail.setData(updated)
       setShowEdit(false)
       toast.success(`${updated.name} updated.`)
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -112,7 +128,6 @@ export function MachineDetailPage() {
         }
       />
 
-      {/* Key Operational Metrics */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="p-4">
           <div className="flex items-center justify-between text-xs text-charcoal-subtle">
@@ -239,28 +254,39 @@ export function MachineDetailPage() {
             <Button variant="outline" size="sm" onClick={() => setShowEdit(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="machine-detail-edit-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="machine-detail-edit-form"
+              loading={isSubmitting}
+            >
               Save Changes
             </Button>
           </>
         }
       >
-        <form id="machine-detail-edit-form" onSubmit={handleSave} className="space-y-4">
-          <FormField label="Machine name" htmlFor="md-name" required>
+        <form
+          id="machine-detail-edit-form"
+          onSubmit={handleSubmit(onSave)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Machine name"
+            htmlFor="md-name"
+            required
+            error={errors.name?.message}
+          >
             <Input
               id="md-name"
-              value={form.name || ''}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              error={Boolean(errors.name)}
+              {...register('name')}
             />
           </FormField>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormGrid>
             <FormField label="Operational status" htmlFor="md-status">
-              <Select
-                id="md-status"
-                value={form.status || 'available'}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-              >
+              <Select id="md-status" {...register('status')}>
                 {MACHINE_STATUS_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
@@ -270,11 +296,7 @@ export function MachineDetailPage() {
             </FormField>
 
             <FormField label="Base village" htmlFor="md-village">
-              <Select
-                id="md-village"
-                value={form.village_id || ''}
-                onChange={(e) => setForm({ ...form, village_id: e.target.value })}
-              >
+              <Select id="md-village" {...register('village_id')}>
                 <option value="">Unassigned</option>
                 {(villages.data || []).map((v) => (
                   <option key={v.id} value={v.id}>
@@ -283,14 +305,10 @@ export function MachineDetailPage() {
                 ))}
               </Select>
             </FormField>
-          </div>
+          </FormGrid>
 
           <FormField label="Compatible service" htmlFor="md-service">
-            <Select
-              id="md-service"
-              value={form.compatible_service_id || ''}
-              onChange={(e) => setForm({ ...form, compatible_service_id: e.target.value })}
-            >
+            <Select id="md-service" {...register('compatible_service_id')}>
               <option value="">None / unassigned</option>
               {(services.data || []).map((s) => (
                 <option key={s.id} value={s.id}>
@@ -300,35 +318,37 @@ export function MachineDetailPage() {
             </Select>
           </FormField>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Current meter hours" htmlFor="md-meter">
+          <FormGrid>
+            <FormField
+              label="Current meter hours"
+              htmlFor="md-meter"
+              error={errors.current_meter_hours?.message}
+            >
               <Input
                 id="md-meter"
                 type="number"
                 min="0"
                 step="0.5"
-                value={form.current_meter_hours || ''}
-                onChange={(e) =>
-                  setForm({ ...form, current_meter_hours: e.target.value })
-                }
                 suffix="hrs"
+                {...register('current_meter_hours')}
               />
             </FormField>
-            <FormField label="Next service due" htmlFor="md-due">
+            <FormField
+              label="Next service due"
+              htmlFor="md-due"
+              error={errors.next_service_due_hours?.message}
+            >
               <Input
                 id="md-due"
                 type="number"
                 min="0"
                 step="1"
-                value={form.next_service_due_hours || ''}
-                onChange={(e) =>
-                  setForm({ ...form, next_service_due_hours: e.target.value })
-                }
                 placeholder="Optional"
                 suffix="hrs"
+                {...register('next_service_due_hours')}
               />
             </FormField>
-          </div>
+          </FormGrid>
         </form>
       </Modal>
     </PageTransition>

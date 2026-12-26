@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
-import { isPositiveNumber } from '../../utils/validation'
+import { farmerEditSchema, fieldSchema } from '../../utils/schemas'
 import { formatAcres, formatDate, formatDateTime, formatINR } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -11,6 +13,7 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { StatusBadge } from '../../components/ui/Badge'
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input'
+import { FormGrid } from '../../components/ui/FormLayout'
 import { Modal } from '../../components/ui/Modal'
 import { Drawer } from '../../components/ui/Drawer'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
@@ -34,18 +37,17 @@ export function FarmerDetailPage() {
   const [showFieldModal, setShowFieldModal] = useState(false)
   const [viewingField, setViewingField] = useState(null)
   const [editingField, setEditingField] = useState(null)
-  const [fieldForm, setFieldForm] = useState({
-    name: '',
-    village_id: '',
-    area_acres: '',
-    location_note: '',
-  })
-  const [fieldErrors, setFieldErrors] = useState({})
-  const [savingField, setSavingField] = useState(false)
-
   const [showEditFarmer, setShowEditFarmer] = useState(false)
-  const [farmerForm, setFarmerForm] = useState({})
-  const [savingFarmer, setSavingFarmer] = useState(false)
+
+  const fieldForm = useForm({
+    resolver: zodResolver(fieldSchema),
+    defaultValues: { name: '', village_id: '', area_acres: '', location_note: '' },
+  })
+
+  const farmerForm = useForm({
+    resolver: zodResolver(farmerEditSchema),
+    defaultValues: { full_name: '', phone: '', address: '', notes: '' },
+  })
 
   if (detail.loading) return <PageLoader label="Loading farmer profile…" />
   if (detail.error) {
@@ -61,47 +63,33 @@ export function FarmerDetailPage() {
 
   const openAddField = () => {
     setEditingField(null)
-    setFieldForm({
+    fieldForm.reset({
       name: '',
       village_id: farmer.village_id,
       area_acres: '',
       location_note: '',
     })
-    setFieldErrors({})
     setShowFieldModal(true)
   }
 
   const openEditField = (field) => {
     setEditingField(field)
-    setFieldForm({
+    fieldForm.reset({
       name: field.name,
       village_id: field.village_id,
       area_acres: String(field.area_acres),
       location_note: field.location_note || '',
     })
-    setFieldErrors({})
     setShowFieldModal(true)
   }
 
-  const handleSaveField = async (e) => {
-    e.preventDefault()
-    const errs = {}
-    if (!fieldForm.name.trim()) errs.name = 'Field name is required.'
-    if (!isPositiveNumber(fieldForm.area_acres)) {
-      errs.area_acres = 'Enter a valid area greater than 0 acres.'
-    }
-    if (!fieldForm.village_id) errs.village_id = 'Select a village.'
-    if (Object.keys(errs).length > 0) {
-      setFieldErrors(errs)
-      return
-    }
-    setSavingField(true)
+  const onSaveField = async (values) => {
     try {
       const payload = {
-        name: fieldForm.name.trim(),
-        village_id: fieldForm.village_id,
-        area_acres: Number(fieldForm.area_acres),
-        location_note: fieldForm.location_note.trim() || null,
+        name: values.name,
+        village_id: values.village_id,
+        area_acres: values.area_acres,
+        location_note: values.location_note || null,
       }
       if (editingField) {
         await farmerApi.updateField(editingField.id, payload)
@@ -114,34 +102,32 @@ export function FarmerDetailPage() {
       detail.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSavingField(false)
     }
   }
 
   const openEditFarmer = () => {
-    setFarmerForm({
+    farmerForm.reset({
       full_name: farmer.full_name,
       phone: farmer.phone,
-      village_id: farmer.village_id,
       address: farmer.address || '',
       notes: farmer.notes || '',
     })
     setShowEditFarmer(true)
   }
 
-  const handleSaveFarmer = async (e) => {
-    e.preventDefault()
-    setSavingFarmer(true)
+  const onSaveFarmer = async (values) => {
     try {
-      await farmerApi.updateFarmer(farmer.id, farmerForm)
+      await farmerApi.updateFarmer(farmer.id, {
+        full_name: values.full_name,
+        phone: values.phone,
+        address: values.address || null,
+        notes: values.notes || null,
+      })
       toast.success('Farmer profile updated.')
       setShowEditFarmer(false)
       detail.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSavingFarmer(false)
     }
   }
 
@@ -403,28 +389,48 @@ export function FarmerDetailPage() {
             <Button variant="outline" size="sm" onClick={() => setShowFieldModal(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="field-form" loading={savingField}>
+            <Button
+              size="sm"
+              type="submit"
+              form="field-form"
+              loading={fieldForm.formState.isSubmitting}
+            >
               {editingField ? 'Save Changes' : 'Add Field'}
             </Button>
           </>
         }
       >
-        <form id="field-form" onSubmit={handleSaveField} className="space-y-4">
-          <FormField label="Field name" htmlFor="fld-name" required error={fieldErrors.name}>
+        <form
+          id="field-form"
+          onSubmit={fieldForm.handleSubmit(onSaveField)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Field name"
+            htmlFor="fld-name"
+            required
+            error={fieldForm.formState.errors.name?.message}
+          >
             <Input
               id="fld-name"
-              value={fieldForm.name}
-              onChange={(e) => setFieldForm({ ...fieldForm, name: e.target.value })}
               placeholder="e.g. North Canal Field"
+              error={Boolean(fieldForm.formState.errors.name)}
+              {...fieldForm.register('name')}
             />
           </FormField>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Village" htmlFor="fld-village" required error={fieldErrors.village_id}>
+          <FormGrid>
+            <FormField
+              label="Village"
+              htmlFor="fld-village"
+              required
+              error={fieldForm.formState.errors.village_id?.message}
+            >
               <Select
                 id="fld-village"
-                value={fieldForm.village_id}
-                onChange={(e) => setFieldForm({ ...fieldForm, village_id: e.target.value })}
+                error={Boolean(fieldForm.formState.errors.village_id)}
+                {...fieldForm.register('village_id')}
               >
                 {(villages.data || []).map((v) => (
                   <option key={v.id} value={v.id}>
@@ -438,20 +444,20 @@ export function FarmerDetailPage() {
               label="Area (in acres)"
               htmlFor="fld-area"
               required
-              error={fieldErrors.area_acres}
+              error={fieldForm.formState.errors.area_acres?.message}
             >
               <Input
                 id="fld-area"
                 type="number"
                 step="0.01"
                 min="0.01"
-                value={fieldForm.area_acres}
-                onChange={(e) => setFieldForm({ ...fieldForm, area_acres: e.target.value })}
                 placeholder="3.5"
                 suffix="acres"
+                error={Boolean(fieldForm.formState.errors.area_acres)}
+                {...fieldForm.register('area_acres')}
               />
             </FormField>
-          </div>
+          </FormGrid>
 
           <div className="flex items-start gap-2 rounded-lg border border-amber-100 bg-amber-50/70 p-3 text-xs text-amber-700">
             <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -464,10 +470,9 @@ export function FarmerDetailPage() {
           <FormField label="Landmark / directions" htmlFor="fld-note">
             <Textarea
               id="fld-note"
-              value={fieldForm.location_note}
-              onChange={(e) => setFieldForm({ ...fieldForm, location_note: e.target.value })}
               placeholder="Approach track, canal landmark, wet soil warning…"
               rows={2}
+              {...fieldForm.register('location_note')}
             />
           </FormField>
         </form>
@@ -483,41 +488,54 @@ export function FarmerDetailPage() {
             <Button variant="outline" size="sm" onClick={() => setShowEditFarmer(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="edit-farmer-form" loading={savingFarmer}>
+            <Button
+              size="sm"
+              type="submit"
+              form="edit-farmer-form"
+              loading={farmerForm.formState.isSubmitting}
+            >
               Save Profile
             </Button>
           </>
         }
       >
-        <form id="edit-farmer-form" onSubmit={handleSaveFarmer} className="space-y-4">
-          <FormField label="Full name" htmlFor="ef-name" required>
+        <form
+          id="edit-farmer-form"
+          onSubmit={farmerForm.handleSubmit(onSaveFarmer)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Full name"
+            htmlFor="ef-name"
+            required
+            error={farmerForm.formState.errors.full_name?.message}
+          >
             <Input
               id="ef-name"
-              value={farmerForm.full_name || ''}
-              onChange={(e) => setFarmerForm({ ...farmerForm, full_name: e.target.value })}
+              error={Boolean(farmerForm.formState.errors.full_name)}
+              {...farmerForm.register('full_name')}
             />
           </FormField>
-          <FormField label="Phone" htmlFor="ef-phone" required>
+          <FormField
+            label="Phone"
+            htmlFor="ef-phone"
+            required
+            error={farmerForm.formState.errors.phone?.message}
+          >
             <Input
               id="ef-phone"
-              value={farmerForm.phone || ''}
-              onChange={(e) => setFarmerForm({ ...farmerForm, phone: e.target.value })}
+              type="tel"
+              inputMode="numeric"
+              error={Boolean(farmerForm.formState.errors.phone)}
+              {...farmerForm.register('phone')}
             />
           </FormField>
           <FormField label="Address" htmlFor="ef-address">
-            <Input
-              id="ef-address"
-              value={farmerForm.address || ''}
-              onChange={(e) => setFarmerForm({ ...farmerForm, address: e.target.value })}
-            />
+            <Input id="ef-address" {...farmerForm.register('address')} />
           </FormField>
           <FormField label="Notes" htmlFor="ef-notes">
-            <Textarea
-              id="ef-notes"
-              value={farmerForm.notes || ''}
-              onChange={(e) => setFarmerForm({ ...farmerForm, notes: e.target.value })}
-              rows={2}
-            />
+            <Textarea id="ef-notes" rows={2} {...farmerForm.register('notes')} />
           </FormField>
         </form>
       </Modal>

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { invoiceApi } from '../../services/invoiceApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
@@ -7,6 +9,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHOD_OPTIONS,
 } from '../../constants/domain'
+import { paymentSchema } from '../../utils/schemas'
 import {
   formatDate,
   formatDateTime,
@@ -14,7 +17,6 @@ import {
   fromISTDateTimeLocal,
   toISTDateTimeLocal,
 } from '../../utils/format'
-import { isPositiveNumber } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -45,15 +47,20 @@ export function InvoiceDetailPage() {
 
   const [showIssueConfirm, setShowIssueConfirm] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
-  const [payForm, setPayForm] = useState({
-    amount: '',
-    method: 'cash',
-    reference_number: '',
-    paid_at: '',
-    notes: '',
-  })
-  const [payError, setPayError] = useState('')
+  const [payServerError, setPayServerError] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
+
+  const payForm = useForm({
+    resolver: zodResolver(paymentSchema),
+    defaultValues: {
+      amount: '',
+      method: 'upi',
+      reference_number: '',
+      paid_at_local: '',
+      notes: '',
+    },
+  })
+  const selectedMethod = payForm.watch('method')
 
   if (detail.loading) return <PageLoader label="Loading invoice…" />
   if (detail.error) {
@@ -91,41 +98,33 @@ export function InvoiceDetailPage() {
   }
 
   const openPaymentModal = () => {
-    setPayForm({
+    payForm.reset({
       amount: String(inv.balance_due),
       method: 'upi',
       reference_number: '',
-      paid_at: toISTDateTimeLocal(new Date().toISOString()),
+      paid_at_local: toISTDateTimeLocal(new Date().toISOString()),
       notes: '',
     })
-    setPayError('')
+    setPayServerError('')
     setShowPaymentModal(true)
   }
 
-  const handleRecordPayment = async (e) => {
-    e.preventDefault()
-    if (!isPositiveNumber(payForm.amount)) {
-      setPayError('Enter a payment amount greater than ₹0.')
-      return
-    }
-    setPayError('')
-    setActionLoading(true)
+  const onRecordPayment = async (values) => {
+    setPayServerError('')
     try {
       await invoiceApi.recordPayment(inv.id, {
-        amount: Number(payForm.amount),
-        method: payForm.method,
-        reference_number: payForm.reference_number.trim() || null,
-        paid_at: fromISTDateTimeLocal(payForm.paid_at) || new Date().toISOString(),
-        notes: payForm.notes.trim() || null,
+        amount: values.amount,
+        method: values.method,
+        reference_number: values.reference_number || null,
+        paid_at: fromISTDateTimeLocal(values.paid_at_local) || new Date().toISOString(),
+        notes: values.notes || null,
       })
       // Refresh authoritative invoice state from backend after payment
       await detail.refetch()
       setShowPaymentModal(false)
-      toast.success(`Payment of ${formatINR(payForm.amount)} recorded.`)
+      toast.success(`Payment of ${formatINR(values.amount)} recorded.`)
     } catch (err) {
-      setPayError(err.message)
-    } finally {
-      setActionLoading(false)
+      setPayServerError(err.message)
     }
   }
 
@@ -464,40 +463,46 @@ export function InvoiceDetailPage() {
               size="sm"
               type="submit"
               form="record-payment-form"
-              loading={actionLoading}
+              loading={payForm.formState.isSubmitting}
             >
               Save Payment
             </Button>
           </>
         }
       >
-        <form id="record-payment-form" onSubmit={handleRecordPayment} className="space-y-4">
+        <form
+          id="record-payment-form"
+          onSubmit={payForm.handleSubmit(onRecordPayment)}
+          noValidate
+          className="space-y-4"
+        >
+          {payServerError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger"
+            >
+              {payServerError}
+            </p>
+          )}
           <FormField
             label="Amount received (INR)"
             htmlFor="pay-amount"
             required
-            error={payError}
+            error={payForm.formState.errors.amount?.message}
           >
             <Input
               id="pay-amount"
               type="number"
               min="1"
               step="0.01"
-              value={payForm.amount}
-              onChange={(e) => {
-                setPayForm({ ...payForm, amount: e.target.value })
-                setPayError('')
-              }}
               prefix="₹"
+              error={Boolean(payForm.formState.errors.amount)}
+              {...payForm.register('amount')}
             />
           </FormField>
 
           <FormField label="Payment method" htmlFor="pay-method">
-            <Select
-              id="pay-method"
-              value={payForm.method}
-              onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}
-            >
+            <Select id="pay-method" {...payForm.register('method')}>
               {PAYMENT_METHOD_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -506,34 +511,26 @@ export function InvoiceDetailPage() {
             </Select>
           </FormField>
 
-          {payForm.method === 'upi' && (
+          {selectedMethod === 'upi' && (
             <FormField label="UPI reference / UTR number" htmlFor="pay-ref">
               <Input
                 id="pay-ref"
-                value={payForm.reference_number}
-                onChange={(e) =>
-                  setPayForm({ ...payForm, reference_number: e.target.value })
-                }
                 placeholder="e.g. UPI-63512900412"
+                {...payForm.register('reference_number')}
               />
             </FormField>
           )}
 
           <FormField label="Payment date & time" htmlFor="pay-at">
-            <DateTimeInput
-              id="pay-at"
-              value={payForm.paid_at}
-              onChange={(e) => setPayForm({ ...payForm, paid_at: e.target.value })}
-            />
+            <DateTimeInput id="pay-at" {...payForm.register('paid_at_local')} />
           </FormField>
 
           <FormField label="Notes" htmlFor="pay-notes">
             <Textarea
               id="pay-notes"
               rows={2}
-              value={payForm.notes}
-              onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })}
               placeholder="e.g. Part payment received at Sanwer depot"
+              {...payForm.register('notes')}
             />
           </FormField>
         </form>

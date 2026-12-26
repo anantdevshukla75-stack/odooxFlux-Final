@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useDebounce } from '../../hooks/useDebounce'
 import { useToast } from '../../context/ToastContext'
-import { isValidPhone } from '../../utils/validation'
+import { farmerSchema, villageSchema } from '../../utils/schemas'
 import { formatAcres, formatINR } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -30,21 +32,7 @@ export function FarmersPage() {
   const debouncedSearch = useDebounce(search, 250)
 
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm] = useState({
-    full_name: '',
-    phone: '',
-    alternate_phone: '',
-    village_id: '',
-    address: '',
-    preferred_language: 'hi',
-    notes: '',
-  })
-  const [formErrors, setFormErrors] = useState({})
-  const [saving, setSaving] = useState(false)
-
   const [showVillageModal, setShowVillageModal] = useState(false)
-  const [villageName, setVillageName] = useState('')
-  const [villageDistrict, setVillageDistrict] = useState('Indore')
 
   const villages = useAsync(() => farmerApi.listVillages(), [])
   const farmers = useAsync(
@@ -58,8 +46,26 @@ export function FarmersPage() {
     [debouncedSearch, villageFilter, offset],
   )
 
+  const farmerForm = useForm({
+    resolver: zodResolver(farmerSchema),
+    defaultValues: {
+      full_name: '',
+      phone: '',
+      alternate_phone: '',
+      village_id: '',
+      address: '',
+      preferred_language: 'hi',
+      notes: '',
+    },
+  })
+
+  const villageForm = useForm({
+    resolver: zodResolver(villageSchema),
+    defaultValues: { name: '', district: 'Indore' },
+  })
+
   const openCreate = () => {
-    setForm({
+    farmerForm.reset({
       full_name: '',
       phone: '',
       alternate_phone: '',
@@ -68,30 +74,19 @@ export function FarmersPage() {
       preferred_language: 'hi',
       notes: '',
     })
-    setFormErrors({})
     setShowCreate(true)
   }
 
-  const handleCreate = async (e) => {
-    e.preventDefault()
-    const errs = {}
-    if (!form.full_name.trim()) errs.full_name = 'Farmer name is required.'
-    if (!isValidPhone(form.phone)) errs.phone = 'Enter a valid 10-digit Indian mobile number.'
-    if (!form.village_id) errs.village_id = 'Select a village.'
-    if (Object.keys(errs).length > 0) {
-      setFormErrors(errs)
-      return
-    }
-    setSaving(true)
+  const onCreateFarmer = async (values) => {
     try {
       const created = await farmerApi.createFarmer({
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
-        alternate_phone: form.alternate_phone.trim() || null,
-        village_id: form.village_id,
-        address: form.address.trim() || null,
-        preferred_language: form.preferred_language,
-        notes: form.notes.trim() || null,
+        full_name: values.full_name,
+        phone: values.phone,
+        alternate_phone: values.alternate_phone || null,
+        village_id: values.village_id,
+        address: values.address || null,
+        preferred_language: values.preferred_language,
+        notes: values.notes || null,
       })
       toast.success(`${created.full_name} added to directory.`, 'Farmer registered')
       setShowCreate(false)
@@ -99,32 +94,21 @@ export function FarmersPage() {
       navigate(`/farmers/${created.id}`)
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
-  const handleAddVillage = async (e) => {
-    e.preventDefault()
-    if (!villageName.trim()) {
-      toast.error('Village name is required.')
-      return
-    }
-    setSaving(true)
+  const onAddVillage = async (values) => {
     try {
       const created = await farmerApi.createVillage({
-        name: villageName.trim(),
-        district: villageDistrict.trim() || 'Indore',
+        name: values.name,
+        district: values.district || 'Indore',
         state: 'Madhya Pradesh',
       })
       toast.success(`${created.name} added to villages list.`)
       setShowVillageModal(false)
-      setVillageName('')
       villages.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -139,8 +123,7 @@ export function FarmersPage() {
               variant="outline"
               size="sm"
               onClick={() => {
-                setVillageName('')
-                setVillageDistrict('Indore')
+                villageForm.reset({ name: '', district: 'Indore' })
                 setShowVillageModal(true)
               }}
             >
@@ -273,51 +256,80 @@ export function FarmersPage() {
             <Button variant="outline" size="sm" onClick={() => setShowCreate(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="create-farmer-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="create-farmer-form"
+              loading={farmerForm.formState.isSubmitting}
+            >
               Save Farmer
             </Button>
           </>
         }
       >
-        <form id="create-farmer-form" onSubmit={handleCreate} className="space-y-4">
-          <FormField label="Full name" htmlFor="farmer-name" required error={formErrors.full_name}>
+        <form
+          id="create-farmer-form"
+          onSubmit={farmerForm.handleSubmit(onCreateFarmer)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Full name"
+            htmlFor="farmer-name"
+            required
+            error={farmerForm.formState.errors.full_name?.message}
+          >
             <Input
               id="farmer-name"
-              value={form.full_name}
-              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
               placeholder="e.g. Ramesh Patel"
+              error={Boolean(farmerForm.formState.errors.full_name)}
+              {...farmerForm.register('full_name')}
             />
           </FormField>
 
           <FormGrid>
-            <FormField label="Phone number" htmlFor="farmer-phone" required error={formErrors.phone}>
+            <FormField
+              label="Phone number"
+              htmlFor="farmer-phone"
+              required
+              error={farmerForm.formState.errors.phone?.message}
+            >
               <Input
                 id="farmer-phone"
                 type="tel"
                 inputMode="numeric"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="9876543210"
+                error={Boolean(farmerForm.formState.errors.phone)}
+                {...farmerForm.register('phone')}
               />
             </FormField>
-            <FormField label="Alternate phone" htmlFor="farmer-alt-phone">
+            <FormField
+              label="Alternate phone"
+              htmlFor="farmer-alt-phone"
+              error={farmerForm.formState.errors.alternate_phone?.message}
+            >
               <Input
                 id="farmer-alt-phone"
                 type="tel"
                 inputMode="numeric"
-                value={form.alternate_phone}
-                onChange={(e) => setForm({ ...form, alternate_phone: e.target.value })}
                 placeholder="Optional"
+                error={Boolean(farmerForm.formState.errors.alternate_phone)}
+                {...farmerForm.register('alternate_phone')}
               />
             </FormField>
           </FormGrid>
 
           <FormGrid>
-            <FormField label="Village" htmlFor="farmer-village" required error={formErrors.village_id}>
+            <FormField
+              label="Village"
+              htmlFor="farmer-village"
+              required
+              error={farmerForm.formState.errors.village_id?.message}
+            >
               <Select
                 id="farmer-village"
-                value={form.village_id}
-                onChange={(e) => setForm({ ...form, village_id: e.target.value })}
+                error={Boolean(farmerForm.formState.errors.village_id)}
+                {...farmerForm.register('village_id')}
               >
                 <option value="">Select village</option>
                 {(villages.data || []).map((v) => (
@@ -328,11 +340,7 @@ export function FarmersPage() {
               </Select>
             </FormField>
             <FormField label="Preferred language" htmlFor="farmer-lang">
-              <Select
-                id="farmer-lang"
-                value={form.preferred_language}
-                onChange={(e) => setForm({ ...form, preferred_language: e.target.value })}
-              >
+              <Select id="farmer-lang" {...farmerForm.register('preferred_language')}>
                 <option value="hi">Hindi (हिन्दी)</option>
                 <option value="en">English</option>
               </Select>
@@ -342,19 +350,17 @@ export function FarmersPage() {
           <FormField label="Address / Landmark" htmlFor="farmer-address">
             <Input
               id="farmer-address"
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
               placeholder="e.g. Near Hanuman Mandir, Sanwer"
+              {...farmerForm.register('address')}
             />
           </FormField>
 
           <FormField label="Notes" htmlFor="farmer-notes">
             <Textarea
               id="farmer-notes"
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
               placeholder="Slot preferences, payment habits, group cluster…"
               rows={2}
+              {...farmerForm.register('notes')}
             />
           </FormField>
         </form>
@@ -372,27 +378,41 @@ export function FarmersPage() {
             <Button variant="outline" size="sm" onClick={() => setShowVillageModal(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="add-village-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="add-village-form"
+              loading={villageForm.formState.isSubmitting}
+            >
               Save Village
             </Button>
           </>
         }
       >
-        <form id="add-village-form" onSubmit={handleAddVillage} className="space-y-4">
-          <FormField label="Village name" htmlFor="vil-name" required>
+        <form
+          id="add-village-form"
+          onSubmit={villageForm.handleSubmit(onAddVillage)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Village name"
+            htmlFor="vil-name"
+            required
+            error={villageForm.formState.errors.name?.message}
+          >
             <Input
               id="vil-name"
-              value={villageName}
-              onChange={(e) => setVillageName(e.target.value)}
               placeholder="e.g. Rau"
+              error={Boolean(villageForm.formState.errors.name)}
+              {...villageForm.register('name')}
             />
           </FormField>
           <FormField label="District" htmlFor="vil-district">
             <Input
               id="vil-district"
-              value={villageDistrict}
-              onChange={(e) => setVillageDistrict(e.target.value)}
               placeholder="Indore"
+              {...villageForm.register('district')}
             />
           </FormField>
         </form>

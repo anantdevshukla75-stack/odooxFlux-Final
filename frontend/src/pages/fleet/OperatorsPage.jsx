@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { fleetApi } from '../../services/fleetApi'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { OPERATOR_STATUS_OPTIONS } from '../../constants/domain'
+import { operatorCreateSchema, operatorStatusSchema } from '../../utils/schemas'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
@@ -25,46 +28,41 @@ export function OperatorsPage() {
   const villages = useAsync(() => farmerApi.listVillages(), [])
 
   const [editing, setEditing] = useState(null)
-  const [editStatus, setEditStatus] = useState('available')
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm] = useState({ full_name: '', phone: '', home_village_id: '' })
-  const [saving, setSaving] = useState(false)
 
-  const handleStatusSave = async (e) => {
-    e.preventDefault()
-    setSaving(true)
+  const statusForm = useForm({
+    resolver: zodResolver(operatorStatusSchema),
+    defaultValues: { status: 'available' },
+  })
+
+  const createForm = useForm({
+    resolver: zodResolver(operatorCreateSchema),
+    defaultValues: { full_name: '', phone: '', home_village_id: '' },
+  })
+
+  const onSaveStatus = async (values) => {
     try {
-      await fleetApi.updateOperator(editing.id, { status: editStatus })
+      await fleetApi.updateOperator(editing.id, { status: values.status })
       toast.success(`${editing.full_name} status updated.`)
       setEditing(null)
       operators.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
-  const handleCreate = async (e) => {
-    e.preventDefault()
-    if (!form.full_name.trim()) {
-      toast.error('Operator name is required.')
-      return
-    }
-    setSaving(true)
+  const onCreate = async (values) => {
     try {
       await fleetApi.createOperator({
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim() || null,
-        home_village_id: form.home_village_id || null,
+        full_name: values.full_name,
+        phone: values.phone || null,
+        home_village_id: values.home_village_id || null,
       })
       toast.success('Operator added.')
       setShowCreate(false)
       operators.refetch()
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -78,7 +76,11 @@ export function OperatorsPage() {
             <Button
               size="sm"
               onClick={() => {
-                setForm({ full_name: '', phone: '', home_village_id: villages.data?.[0]?.id || '' })
+                createForm.reset({
+                  full_name: '',
+                  phone: '',
+                  home_village_id: villages.data?.[0]?.id || '',
+                })
                 setShowCreate(true)
               }}
             >
@@ -128,7 +130,7 @@ export function OperatorsPage() {
                       size="xs"
                       onClick={() => {
                         setEditing(op)
-                        setEditStatus(op.status)
+                        statusForm.reset({ status: op.status })
                       }}
                     >
                       Change Status
@@ -152,19 +154,20 @@ export function OperatorsPage() {
             <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="op-status-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="op-status-form"
+              loading={statusForm.formState.isSubmitting}
+            >
               Save Status
             </Button>
           </>
         }
       >
-        <form id="op-status-form" onSubmit={handleStatusSave}>
+        <form id="op-status-form" onSubmit={statusForm.handleSubmit(onSaveStatus)}>
           <FormField label="Availability status" htmlFor="op-status">
-            <Select
-              id="op-status"
-              value={editStatus}
-              onChange={(e) => setEditStatus(e.target.value)}
-            >
+            <Select id="op-status" {...statusForm.register('status')}>
               {OPERATOR_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -185,35 +188,52 @@ export function OperatorsPage() {
             <Button variant="outline" size="sm" onClick={() => setShowCreate(false)}>
               Cancel
             </Button>
-            <Button size="sm" type="submit" form="op-create-form" loading={saving}>
+            <Button
+              size="sm"
+              type="submit"
+              form="op-create-form"
+              loading={createForm.formState.isSubmitting}
+            >
               Add Operator
             </Button>
           </>
         }
       >
-        <form id="op-create-form" onSubmit={handleCreate} className="space-y-4">
-          <FormField label="Full name" htmlFor="op-name" required>
+        <form
+          id="op-create-form"
+          onSubmit={createForm.handleSubmit(onCreate)}
+          noValidate
+          className="space-y-4"
+        >
+          <FormField
+            label="Full name"
+            htmlFor="op-name"
+            required
+            error={createForm.formState.errors.full_name?.message}
+          >
             <Input
               id="op-name"
-              value={form.full_name}
-              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
               placeholder="e.g. Suresh Parmar"
+              error={Boolean(createForm.formState.errors.full_name)}
+              {...createForm.register('full_name')}
             />
           </FormField>
-          <FormField label="Phone" htmlFor="op-phone">
+          <FormField
+            label="Phone"
+            htmlFor="op-phone"
+            error={createForm.formState.errors.phone?.message}
+          >
             <Input
               id="op-phone"
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              type="tel"
+              inputMode="numeric"
               placeholder="98260xxxxx"
+              error={Boolean(createForm.formState.errors.phone)}
+              {...createForm.register('phone')}
             />
           </FormField>
           <FormField label="Home village" htmlFor="op-vil">
-            <Select
-              id="op-vil"
-              value={form.home_village_id}
-              onChange={(e) => setForm({ ...form, home_village_id: e.target.value })}
-            >
+            <Select id="op-vil" {...createForm.register('home_village_id')}>
               <option value="">Unassigned</option>
               {(villages.data || []).map((v) => (
                 <option key={v.id} value={v.id}>

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
 import { invoiceApi } from '../../services/invoiceApi'
 import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
-import {
-  INVOICE_STATUS_OPTIONS,
-  PAYMENT_METHOD_LABELS,
-} from '../../constants/domain'
+import { INVOICE_STATUS_OPTIONS, PAYMENT_METHOD_LABELS } from '../../constants/domain'
+import { generateInvoiceSchema } from '../../utils/schemas'
 import { formatDate, formatDateTime, formatINR } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -29,9 +29,16 @@ export function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [search, setSearch] = useState('')
   const [showGenerate, setShowGenerate] = useState(false)
-  const [selectedJobId, setSelectedJobId] = useState('')
-  const [discount, setDiscount] = useState('0')
-  const [generating, setGenerating] = useState(false)
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(generateInvoiceSchema),
+    defaultValues: { job_id: '', discount_amount: 0 },
+  })
 
   const invoices = useAsync(
     () =>
@@ -66,17 +73,11 @@ export function InvoicesPage() {
     )
   }, [tab, duesList, invoices.data, search])
 
-  const handleGenerate = async (e) => {
-    e.preventDefault()
-    if (!selectedJobId) {
-      toast.error('Select a completed job to bill.')
-      return
-    }
-    setGenerating(true)
+  const onGenerate = async (values) => {
     try {
       const created = await invoiceApi.createInvoice({
-        job_id: selectedJobId,
-        discount_amount: Number(discount) || 0,
+        job_id: values.job_id,
+        discount_amount: values.discount_amount || 0,
       })
       toast.success(`Invoice ${created.invoice_number} created as draft.`)
       setShowGenerate(false)
@@ -85,8 +86,6 @@ export function InvoicesPage() {
       navigate(`/invoices/${created.id}`)
     } catch (err) {
       toast.error(err.message)
-    } finally {
-      setGenerating(false)
     }
   }
 
@@ -99,8 +98,7 @@ export function InvoicesPage() {
           <Button
             size="sm"
             onClick={() => {
-              setSelectedJobId(billableJobs[0]?.id || '')
-              setDiscount('0')
+              reset({ job_id: billableJobs[0]?.id || '', discount_amount: 0 })
               setShowGenerate(true)
             }}
           >
@@ -307,7 +305,7 @@ export function InvoicesPage() {
               size="sm"
               type="submit"
               form="gen-inv-form"
-              loading={generating}
+              loading={isSubmitting}
               disabled={!billableJobs.length}
             >
               Create Draft Invoice
@@ -321,13 +319,19 @@ export function InvoicesPage() {
             job first from the Jobs screen.
           </p>
         ) : (
-          <form id="gen-inv-form" onSubmit={handleGenerate} className="space-y-4">
-            <FormField label="Completed job" htmlFor="inv-job" required>
-              <Select
-                id="inv-job"
-                value={selectedJobId}
-                onChange={(e) => setSelectedJobId(e.target.value)}
-              >
+          <form
+            id="gen-inv-form"
+            onSubmit={handleSubmit(onGenerate)}
+            noValidate
+            className="space-y-4"
+          >
+            <FormField
+              label="Completed job"
+              htmlFor="inv-job"
+              required
+              error={errors.job_id?.message}
+            >
+              <Select id="inv-job" error={Boolean(errors.job_id)} {...register('job_id')}>
                 {billableJobs.map((j) => (
                   <option key={j.id} value={j.id}>
                     {j.booking_code} — {j.farmer_name} ({j.service_name}, {j.billable_quantity}{' '}
@@ -340,15 +344,16 @@ export function InvoicesPage() {
               label="Optional discount (INR)"
               htmlFor="inv-discount"
               hint="Applied server-side before total calculation."
+              error={errors.discount_amount?.message}
             >
               <Input
                 id="inv-discount"
                 type="number"
                 min="0"
                 step="1"
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
                 prefix="₹"
+                error={Boolean(errors.discount_amount)}
+                {...register('discount_amount')}
               />
             </FormField>
           </form>

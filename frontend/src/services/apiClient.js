@@ -1,5 +1,5 @@
 /**
- * Centralized API Client for Dharti Agri Rentals.
+ * Centralized Axios API Client for Dharti Agri Rentals.
  *
  * Contract rules (AGENT.md & PLAN.md Section 5):
  * - Base URL comes from VITE_API_BASE_URL (default: http://localhost:8000/api/v1)
@@ -8,6 +8,8 @@
  * - Normalized error handling for both { detail: { code, message } } and FastAPI validation arrays
  * - Isolated mock adapter is only used when VITE_USE_MOCK_API === 'true'
  */
+
+import axios from 'axios'
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
@@ -129,17 +131,72 @@ export function normalizeErrorPayload(status, payload) {
   })
 }
 
-function buildQueryString(params) {
-  if (!params) return ''
-  const search = new URLSearchParams()
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
-      search.append(key, String(value))
+/**
+ * Shared Axios instance with centralized auth & error interceptors.
+ */
+export const axiosClient = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 15000,
+})
+
+axiosClient.interceptors.request.use((config) => {
+  const nextConfig = config
+  const useAuth = nextConfig.auth !== false
+  nextConfig.headers = nextConfig.headers || {}
+
+  if (nextConfig.data instanceof FormData) {
+    // Let the browser set multipart/form-data with the proper boundary
+    delete nextConfig.headers['Content-Type']
+  } else if (!nextConfig.headers['Content-Type']) {
+    nextConfig.headers['Content-Type'] = 'application/json'
+  }
+
+  if (useAuth) {
+    const token = getStoredToken()
+    if (token) {
+      nextConfig.headers.Authorization = `Bearer ${token}`
     }
-  })
-  const qs = search.toString()
-  return qs ? `?${qs}` : ''
-}
+  }
+
+  return nextConfig
+})
+
+axiosClient.interceptors.response.use(
+  (response) => {
+    if (response.status === 204) return null
+    return response.data
+  },
+  (error) => {
+    if (axios.isCancel(error) || error?.name === 'CanceledError' || error?.name === 'AbortError') {
+      return Promise.reject(error)
+    }
+
+    if (!error?.response) {
+      const isTimeout = error?.code === 'ECONNABORTED'
+      return Promise.reject(
+        new ApiError({
+          status: 0,
+          code: isTimeout ? 'TIMEOUT_ERROR' : 'NETWORK_ERROR',
+          message: isTimeout
+            ? 'The request timed out. Please try again.'
+            : 'Unable to reach the server. Check your internet connection or API configuration.',
+          raw: error,
+        }),
+      )
+    }
+
+    const { status, data } = error.response
+    const payload =
+      typeof data === 'string' && data.trim() ? { detail: data } : data || null
+    const apiErr = normalizeErrorPayload(status, payload)
+
+    if (status === 401 && error.config?.auth !== false && unauthorizedHandler) {
+      unauthorizedHandler()
+    }
+
+    return Promise.reject(apiErr)
+  },
+)
 
 let mockAdapterPromise = null
 function loadMockAdapter() {
@@ -151,7 +208,7 @@ function loadMockAdapter() {
 
 /**
  * Primary HTTP request wrapper.
- * Supports JSON bodies and FormData (for photo uploads).
+ * Supports JSON bodies, query params, AbortSignal, and FormData uploads.
  */
 export async function apiRequest(
   path,
@@ -179,59 +236,15 @@ export async function apiRequest(
     }
   }
 
-  const headers = {}
-  if (!isFormData) {
-    headers['Content-Type'] = 'application/json'
-  }
-  if (auth) {
-    const token = getStoredToken()
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
-  }
-
-  const url = `${API_BASE_URL}${cleanPath}${buildQueryString(params)}`
-  let response
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-      signal,
-    })
-  } catch (networkError) {
-    if (networkError?.name === 'AbortError') throw networkError
-    throw new ApiError({
-      status: 0,
-      code: 'NETWORK_ERROR',
-      message:
-        'Unable to reach the server. Check your internet connection or API configuration.',
-      raw: networkError,
-    })
-  }
-
-  if (response.status === 204) {
-    return null
-  }
-
-  const contentType = response.headers.get('content-type') || ''
-  let payload = null
-  if (contentType.includes('application/json')) {
-    payload = await response.json().catch(() => null)
-  } else {
-    const text = await response.text().catch(() => '')
-    payload = text ? { detail: text } : null
-  }
-
-  if (!response.ok) {
-    const apiErr = normalizeErrorPayload(response.status, payload)
-    if (response.status === 401 && auth && unauthorizedHandler) {
-      unauthorizedHandler()
-    }
-    throw apiErr
-  }
-
-  return payload
+  return axiosClient.request({
+    url: cleanPath,
+    method,
+    params,
+    data: body,
+    auth,
+    signal,
+    headers: isFormData ? { 'Content-Type': undefined } : undefined,
+  })
 }
 
 export const api = {
