@@ -23,6 +23,7 @@ from functools import lru_cache
 from typing import Any
 
 from sqlmodel import Session, select
+from sqlalchemy import text
 
 from app.core.security import hash_password
 from app.db.session import engine
@@ -1397,6 +1398,70 @@ def seed_invoices_and_payments(session: Session) -> tuple[int, int]:
     return created, total
 
 
+def sync_fleet_statuses(session: Session) -> tuple[int, int]:
+    """Align machine/operator statuses with ACTIVE assignments so the
+    dashboard utilization snapshot matches the schedule (machines with a
+    scheduled assignment -> reserved, started -> in_use; ditto operators).
+    Never touches maintenance/breakdown/off_duty/inactive rows."""
+    changed = 0
+    checked = 0
+
+    for m in session.exec(select(Machine)).all():
+        checked += 1
+        if m.status not in ("available", "reserved", "in_use"):
+            continue
+        active = session.exec(
+            select(MachineAssignment.status).where(
+                MachineAssignment.machine_id == m.id,
+                MachineAssignment.status.in_(("scheduled", "started")),
+            )
+        ).first()
+        desired = (
+            ("in_use" if active == "started" else "reserved") if active else "available"
+        )
+        if m.status != desired:
+            m.status = desired
+            changed += 1
+
+    for o in session.exec(select(Operator)).all():
+        checked += 1
+        if o.status not in ("available", "assigned"):
+            continue
+        has_active = session.exec(
+            select(MachineAssignment.id).where(
+                MachineAssignment.operator_id == o.id,
+                MachineAssignment.status.in_(("scheduled", "started")),
+            )
+        ).first()
+        desired = "assigned" if has_active else "available"
+        if o.status != desired:
+            o.status = desired
+            changed += 1
+
+    return changed, checked
+
+
+def advance_code_sequences(session: Session) -> tuple[int, int]:
+    """Move the DHR/INV sequences past every manually-seeded code (and past
+    their current position) so live inserts - which call nextval() - can
+    never collide with a seeded booking/invoice number (unique columns)."""
+    if session.bind is None or session.bind.dialect.name != "postgresql":
+        return 0, 0
+    session.execute(
+        text(
+            "SELECT setval('booking_code_seq', "
+            "GREATEST((SELECT last_value FROM booking_code_seq), 100))"
+        )
+    )
+    session.execute(
+        text(
+            "SELECT setval('invoice_number_seq', "
+            "GREATEST((SELECT last_value FROM invoice_number_seq), 100))"
+        )
+    )
+    return 2, 2
+
+
 def run_seed(seeders: list[Callable[[Session], tuple[int, int]]]) -> None:
     if engine is None:
         raise RuntimeError(
@@ -1436,6 +1501,8 @@ def main() -> None:
             seed_diesel_logs,
             seed_maintenance_records,
             seed_invoices_and_payments,
+            sync_fleet_statuses,
+            advance_code_sequences,
         ]
     )
 
