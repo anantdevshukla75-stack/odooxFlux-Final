@@ -11,3 +11,4 @@ api_router.include_router(services.router, prefix="/rental-services", tags=["ren
 api_router.include_router(machines.router, prefix="/machines", tags=["machines"])
 api_router.include_router(operators.router, prefix="/operators", tags=["operators"])
 api_router.include_router(bookings.router, prefix="/bookings", tags=["bookings"])
+api_router.include_router(bookings.queue_router, tags=["bookings"])

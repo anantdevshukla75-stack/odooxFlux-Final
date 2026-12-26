@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -33,7 +33,7 @@ class BookingCreate(BaseModel):
 
 class BookingUpdate(BaseModel):
     """Update request details. A `priority` change (queue jump) requires a
-    reason, which is written to the audit log."""
+    reason, which is written to the audit log as an override."""
 
     crop: str | None = Field(default=None, max_length=60)
     requested_start_at: AwareDatetime | None = None
@@ -70,3 +70,16 @@ class BookingRead(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class BookingStatusChange(BaseModel):
+    """Body for cancel/reject; the reason is mandatory and audited."""
+
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class QueueItemRead(BookingRead):
+    """Queue view item. `queue_position` is computed live from the global
+    fair-queue order (priority ASC, then FIFO), never the stored snapshot."""
+
+    queue_position: int

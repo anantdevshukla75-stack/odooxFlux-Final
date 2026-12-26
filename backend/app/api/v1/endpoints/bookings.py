@@ -5,16 +5,53 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_roles
 from app.db.session import get_session
 from app.models.booking import Booking
 from app.models.field import FarmerField
-from app.models.user import User
-from app.schemas.booking import BookingCreate, BookingRead
+from app.models.user import User, UserRole
+from app.schemas.booking import (
+    ACTIVE_BOOKING_STATUSES,
+    BookingCreate,
+    BookingRead,
+    BookingStatusChange,
+    BookingUpdate,
+    QueueItemRead,
+)
 from app.schemas.common import Page, PaginationDep
 from app.services import booking_service
 
 router = APIRouter()
+queue_router = APIRouter()
+
+
+def _booking_filters(
+    booking_status: str | None,
+    village_id: uuid.UUID | None,
+    service_id: uuid.UUID | None,
+    crop: str | None,
+    from_date: date | None,
+    to_date: date | None,
+) -> list:
+    """Shared filter conditions for list + queue endpoints."""
+    conditions = []
+    if booking_status is not None:
+        conditions.append(Booking.status == booking_status)
+    if village_id is not None:
+        conditions.append(
+            Booking.field_id.in_(
+                select(FarmerField.id).where(FarmerField.village_id == village_id)
+            )
+        )
+    if service_id is not None:
+        conditions.append(Booking.rental_service_id == service_id)
+    if crop is not None:
+        conditions.append(Booking.crop == crop)
+    if from_date is not None:
+        conditions.append(func.date(Booking.requested_start_at) >= from_date)
+    if to_date is not None:
+        conditions.append(func.date(Booking.requested_start_at) <= to_date)
+    return conditions
 
 
 @router.post("", response_model=BookingRead, status_code=status.HTTP_201_CREATED)
@@ -42,23 +79,9 @@ def list_bookings(
 ):
     """List/filter bookings (any staff user). Date bounds apply to the
     requested start date."""
-    conditions = []
-    if booking_status is not None:
-        conditions.append(Booking.status == booking_status)
-    if village_id is not None:
-        conditions.append(
-            Booking.field_id.in_(
-                select(FarmerField.id).where(FarmerField.village_id == village_id)
-            )
-        )
-    if service_id is not None:
-        conditions.append(Booking.rental_service_id == service_id)
-    if crop is not None:
-        conditions.append(Booking.crop == crop)
-    if from_date is not None:
-        conditions.append(func.date(Booking.requested_start_at) >= from_date)
-    if to_date is not None:
-        conditions.append(func.date(Booking.requested_start_at) <= to_date)
+    conditions = _booking_filters(
+        booking_status, village_id, service_id, crop, from_date, to_date
+    )
 
     total = session.exec(
         select(func.count()).select_from(Booking).where(*conditions)
@@ -85,3 +108,95 @@ def get_booking(
     current_user: User = Depends(get_current_user),
 ):
     return booking_service.get_booking_or_404(session, booking_id)
+
+
+@router.patch("/{booking_id}", response_model=BookingRead)
+def update_booking(
+    booking_id: uuid.UUID,
+    payload: BookingUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """Update request details (admin/manager). Priority changes need a reason."""
+    booking = booking_service.get_booking_or_404(session, booking_id)
+    return booking_service.update_booking(session, booking, payload, current_user)
+
+
+@router.post("/{booking_id}/confirm", response_model=BookingRead)
+def confirm_booking(
+    booking_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """Confirm a queued request (admin/manager); snapshots the agreed rate."""
+    booking = booking_service.get_booking_or_404(session, booking_id)
+    return booking_service.confirm_booking(session, booking, current_user)
+
+
+@router.post("/{booking_id}/cancel", response_model=BookingRead)
+def cancel_booking(
+    booking_id: uuid.UUID,
+    payload: BookingStatusChange,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """Cancel with a mandatory reason (admin/manager)."""
+    booking = booking_service.get_booking_or_404(session, booking_id)
+    return booking_service.cancel_booking(session, booking, current_user, payload.reason)
+
+
+@router.post("/{booking_id}/reject", response_model=BookingRead)
+def reject_booking(
+    booking_id: uuid.UUID,
+    payload: BookingStatusChange,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """Reject with a mandatory reason (admin/manager)."""
+    booking = booking_service.get_booking_or_404(session, booking_id)
+    return booking_service.reject_booking(session, booking, current_user, payload.reason)
+
+
+@queue_router.get("/booking-queue", response_model=Page[QueueItemRead])
+def booking_queue(
+    pagination: PaginationDep,
+    booking_status: str | None = Query(None, alias="status"),
+    village_id: uuid.UUID | None = Query(None),
+    service_id: uuid.UUID | None = Query(None),
+    crop: str | None = Query(None, max_length=60),
+    from_date: date | None = Query(None),
+    to_date: date | None = Query(None),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """The visible, fair queue (admin/manager). Active bookings only, ordered
+    priority ASC then FIFO; positions are global and computed live, so
+    filtering by village/crop shows each booking's true queue position."""
+    conditions = [Booking.status.in_(ACTIVE_BOOKING_STATUSES)]
+    conditions.extend(
+        _booking_filters(None, village_id, service_id, crop, from_date, to_date)
+    )
+
+    positions = booking_service.queue_positions(session)
+    total = session.exec(
+        select(func.count()).select_from(Booking).where(*conditions)
+    ).one()
+    bookings = session.exec(
+        select(Booking)
+        .where(*conditions)
+        .order_by(Booking.priority, Booking.created_at)
+        .offset(pagination.offset)
+        .limit(pagination.limit)
+    ).all()
+
+    items = []
+    for b in bookings:
+        item = QueueItemRead.model_validate(b)
+        item.queue_position = positions[b.id]
+        items.append(item)
+    return Page[QueueItemRead](
+        items=items,
+        total=total,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
