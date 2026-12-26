@@ -27,6 +27,8 @@ from app.schemas.allocation import (
     MachineSlot,
     OperatorSlot,
     RescheduleRequest,
+    SlotSuggestion,
+    SlotSuggestionsResponse,
 )
 from app.services.booking_service import log_audit
 
@@ -456,3 +458,129 @@ def availability(
         )
 
     return AvailabilityResponse(machines=machine_slots, operators=operator_slots)
+
+
+MAX_SLOT_SUGGESTIONS = 20
+
+
+def find_slots(
+    session: Session,
+    service_id: uuid.UUID,
+    from_at,
+    to_at,
+    duration_minutes: int,
+    village_id: uuid.UUID | None = None,
+    buffer_before_minutes: int = 0,
+    buffer_after_minutes: int = 0,
+) -> SlotSuggestionsResponse:
+    """Suggest concrete bookable windows (advisory, read-only).
+
+    A slot is valid when the machine is compatible + operational, the slot
+    (padded with the caller's intended buffers) fits a gap between the
+    machine's active assignments (their own buffers applied), and at least
+    one operational operator is free for the same effective window.
+    Allocation still re-validates everything under row locks.
+    """
+    _validate_window(from_at, to_at)
+
+    machine_query = select(Machine).where(
+        Machine.compatible_service_id == service_id,
+        Machine.status.in_(MACHINE_OPERATIONAL),
+    )
+    if village_id is not None:
+        machine_query = machine_query.where(Machine.village_id == village_id)
+    machines = session.exec(machine_query).all()
+    operators = session.exec(
+        select(Operator).where(Operator.status.in_(OPERATOR_OPERATIONAL))
+    ).all()
+
+    # Prefetch every active assignment once as effective (buffered) intervals.
+    by_machine: dict[uuid.UUID, list[tuple]] = {}
+    by_operator: dict[uuid.UUID, list[tuple]] = {}
+    for a in session.exec(
+        select(MachineAssignment).where(
+            MachineAssignment.status.in_(ACTIVE_ASSIGNMENT_STATUSES)
+        )
+    ).all():
+        interval = (
+            a.start_at - timedelta(minutes=a.buffer_before_minutes),
+            a.end_at + timedelta(minutes=a.buffer_after_minutes),
+        )
+        by_machine.setdefault(a.machine_id, []).append(interval)
+        by_operator.setdefault(a.operator_id, []).append(interval)
+
+    def merged_busy(intervals) -> list[tuple]:
+        """Clip to the search window, then sort + merge overlaps."""
+        clipped = []
+        for lo, hi in intervals:
+            lo, hi = max(lo, from_at), min(hi, to_at)
+            if lo < hi:
+                clipped.append((lo, hi))
+        clipped.sort()
+        merged: list[tuple] = []
+        for lo, hi in clipped:
+            if merged and lo <= merged[-1][1]:
+                if hi > merged[-1][1]:
+                    merged[-1] = (merged[-1][0], hi)
+            else:
+                merged.append((lo, hi))
+        return merged
+
+    def operator_free(operator_id: uuid.UUID, eff_start, eff_end) -> bool:
+        for lo, hi in by_operator.get(operator_id, []):
+            if lo < eff_end and eff_start < hi:
+                return False
+        return True
+
+    need = timedelta(
+        minutes=duration_minutes + buffer_before_minutes + buffer_after_minutes
+    )
+    slots: list[SlotSuggestion] = []
+    if machines and operators and (to_at - from_at) >= need:
+        for machine in sorted(machines, key=lambda m: m.asset_code):
+            busy = merged_busy(by_machine.get(machine.id, []))
+            gaps: list[tuple] = []
+            cursor = from_at
+            for lo, hi in busy:
+                if cursor < lo:
+                    gaps.append((cursor, lo))
+                cursor = max(cursor, hi)
+            if cursor < to_at:
+                gaps.append((cursor, to_at))
+
+            for gap_start, gap_end in gaps:
+                if len(slots) >= MAX_SLOT_SUGGESTIONS:
+                    break
+                if gap_end - gap_start < need:
+                    continue
+                slot_start = gap_start + timedelta(minutes=buffer_before_minutes)
+                slot_end = slot_start + timedelta(minutes=duration_minutes)
+                eff_start = slot_start - timedelta(minutes=buffer_before_minutes)
+                eff_end = slot_end + timedelta(minutes=buffer_after_minutes)
+                for operator in operators:
+                    if operator_free(operator.id, eff_start, eff_end):
+                        slots.append(
+                            SlotSuggestion(
+                                start_at=slot_start,
+                                end_at=slot_end,
+                                machine_id=machine.id,
+                                machine_asset_code=machine.asset_code,
+                                machine_name=machine.name,
+                                operator_id=operator.id,
+                                operator_name=operator.full_name,
+                            )
+                        )
+                        break
+            if len(slots) >= MAX_SLOT_SUGGESTIONS:
+                break
+
+    slots.sort(key=lambda s: (s.start_at, s.machine_asset_code))
+    return SlotSuggestionsResponse(
+        service_id=service_id,
+        from_at=from_at,
+        to_at=to_at,
+        duration_minutes=duration_minutes,
+        buffer_before_minutes=buffer_before_minutes,
+        buffer_after_minutes=buffer_after_minutes,
+        slots=slots,
+    )
