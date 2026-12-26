@@ -1,68 +1,120 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+@import "tailwindcss";
+@import "./animations/motion.css";
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+@theme {
+  /* Brand — Deep Forest Green */
+  --color-forest-950: #0b2219;
+  --color-forest-900: #113024;
+  --color-forest-800: #184231;
+  --color-forest-700: #1f543e;
+  --color-forest-600: #296b4f;
+  --color-forest-500: #3a8563;
+  --color-forest-100: #e5efe9;
+  --color-forest-50: #f2f7f4;
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Secondary — Muted Sage */
+  --color-sage-200: #c9d6cd;
+  --color-sage-100: #e6ece7;
+  --color-sage-50: #f1f4f1;
+
+  /* Accent — Harvest Amber */
+  --color-amber-700: #9a5b0c;
+  --color-amber-600: #b86f11;
+  --color-amber-500: #d1861c;
+  --color-amber-100: #faecd4;
+  --color-amber-50: #fdf6e9;
+
+  /* Surfaces & Neutrals — Warm Off-White & Charcoal */
+  --color-canvas: #f7f6f2;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f2f0ea;
+  --color-border-subtle: #e3e0d8;
+  --color-border-strong: #cbc6b9;
+  --color-charcoal: #1e2420;
+  --color-charcoal-muted: #525d56;
+  --color-charcoal-subtle: #737e76;
+
+  /* Semantic Status Colors */
+  --color-status-danger: #b42318;
+  --color-status-danger-bg: #fef3f2;
+  --color-status-danger-border: #fecdca;
+  --color-status-info: #1d5b79;
+  --color-status-info-bg: #eef6fa;
+  --color-status-info-border: #c6e0ed;
+
+  /* Typography */
+  --font-sans: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --font-hindi: "Noto Sans Devanagari", "Inter", sans-serif;
+
+  /* Radii & Layout Tokens */
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-modal: 1rem;
+  --spacing-topbar: 4rem;
+  --spacing-sidebar: 15.5rem;
+  --spacing-sidebar-collapsed: 4.5rem;
+
+  /* Shadows — Restrained */
+  --shadow-card: 0 1px 2px rgba(17, 48, 36, 0.04), 0 1px 3px rgba(17, 48, 36, 0.03);
+  --shadow-card-hover: 0 4px 12px -2px rgba(17, 48, 36, 0.07), 0 1px 3px rgba(17, 48, 36, 0.04);
+  --shadow-dropdown: 0 8px 24px -6px rgba(17, 48, 36, 0.12), 0 2px 6px rgba(17, 48, 36, 0.06);
+  --shadow-modal: 0 20px 48px -12px rgba(11, 34, 25, 0.22), 0 4px 12px rgba(11, 34, 25, 0.08);
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-charcoal);
+    background-color: var(--color-canvas);
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
   }
-  a:hover {
-    color: #747bff;
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+    color: var(--color-charcoal);
   }
-  button {
-    background-color: #f9f9f9;
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
   }
+
+  /* Consistent accessible keyboard focus ring */
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-forest-600) 55%, transparent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Subtle, clean scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cfc9bc;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #b5ae9e;
+  }
+}
+
+/* Tabular numerals for financial values, meters, and acres */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-hindi {
+  font-family: var(--font-hindi);
 }
