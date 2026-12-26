@@ -1,0 +1,16 @@
+# Never bake into the image
+.venv
+.env
+.env.*
+!.env.example
+uploads
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.git
+.gitignore
+.python-version
+Dockerfile
+.dockerignore
