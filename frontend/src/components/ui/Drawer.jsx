@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { IconX } from './Icons'
 import { cn } from '../../utils/cn'
 
@@ -38,7 +39,7 @@ export function Drawer({
         ? 'max-w-xl'
         : 'max-w-md'
 
-  return (
+  return createPortal(
     <div
       className={cn(
         'fixed inset-0 z-50 flex',
@@ -89,6 +90,7 @@ export function Drawer({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

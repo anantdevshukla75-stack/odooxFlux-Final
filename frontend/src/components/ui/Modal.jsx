@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { IconX } from './Icons'
 import { cn } from '../../utils/cn'
 
@@ -36,7 +37,7 @@ export function Modal({
           ? 'max-w-4xl'
           : 'max-w-lg'
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
@@ -81,6 +82,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
