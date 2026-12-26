@@ -12,6 +12,7 @@ from app.models import assignment  # noqa: F401
 from app.models import booking  # noqa: F401
 from app.models import farmer  # noqa: F401
 from app.models import field  # noqa: F401
+from app.models import invoice  # noqa: F401
 from app.models import job  # noqa: F401
 from app.models import fleet  # noqa: F401
 from app.models import service  # noqa: F401
