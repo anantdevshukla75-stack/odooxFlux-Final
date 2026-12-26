@@ -13,6 +13,9 @@ build/
 .env.*
 !.env.example
 
+# Dev-only local upload storage (OD-03 open; not production-persistent)
+uploads/
+
 # Test / tooling caches
 .pytest_cache/
 .mypy_cache/

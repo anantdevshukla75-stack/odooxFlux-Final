@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
+    # OD-03 is OPEN: no provider chosen yet. "local" is a DEV-ONLY upload
+    # path (ephemeral on Render) - not production-persistent (AGENT.md 4.7).
+    storage_provider: str = "local"
+    upload_dir: str = "uploads"
+    max_photo_bytes: int = 5 * 1024 * 1024
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
