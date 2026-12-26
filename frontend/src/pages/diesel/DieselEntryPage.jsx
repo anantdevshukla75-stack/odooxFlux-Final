@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { dieselApi } from '../../services/dieselApi'
@@ -36,9 +36,11 @@ function nowISTLocal() {
 }
 
 export function DieselEntryPage() {
+  const location = useLocation()
   const toast = useToast()
   const { hasRole } = useAuth()
   const canViewHistory = hasRole('admin', 'manager', 'mechanic')
+  const prefillAppliedRef = useRef(false)
 
   const machines = useAsync(() => fleetApi.listMachines({ limit: 100 }), [])
   const jobs = useAsync(() => jobApi.listJobs({ limit: 100 }), [])
@@ -53,6 +55,7 @@ export function DieselEntryPage() {
     handleSubmit,
     watch,
     reset,
+    setValue,
     setError,
     formState: { errors },
   } = useForm({
@@ -67,6 +70,26 @@ export function DieselEntryPage() {
       notes: '',
     },
   })
+
+  // Apply voice assistant prefill safely without auto-submitting
+  useEffect(() => {
+    if (prefillAppliedRef.current) return
+    const prefill = location.state?.assistantPrefill
+    if (!prefill) return
+    prefillAppliedRef.current = true
+
+    if (prefill.machine_id) setValue('machine_id', prefill.machine_id)
+    if (prefill.quantity_litres != null) {
+      setValue('quantity_litres', String(prefill.quantity_litres))
+    }
+    if (prefill.cost_amount != null) {
+      setValue('cost_amount', String(prefill.cost_amount))
+    }
+    if (prefill.odometer_or_meter_hours != null) {
+      setValue('odometer_or_meter_hours', String(prefill.odometer_or_meter_hours))
+    }
+    if (prefill.notes) setValue('notes', prefill.notes)
+  }, [location.state, setValue])
 
   const selectedMachineId = watch('machine_id')
   const selectedMachine = (machines.data || []).find((m) => m.id === selectedMachineId)

@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     upload_dir: str = "uploads"
     max_photo_bytes: int = 5 * 1024 * 1024
 
+    # AI Voice Assistant (Groq via LangChain/LangGraph — backend only, never exposed to Vite)
+    assistant_enabled: bool = True
+    groq_api_key: str = ""
+    groq_model: str = ""
+    assistant_timeout_seconds: int = 20
+    assistant_max_retries: int = 1
+    assistant_max_input_chars: int = 1200
+    assistant_proposal_ttl_seconds: int = 600
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

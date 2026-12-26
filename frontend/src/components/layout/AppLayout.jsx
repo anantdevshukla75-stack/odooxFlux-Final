@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { AssistantWidget } from '../assistant/AssistantWidget'
 import { isMockMode } from '../../services/apiClient'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
@@ -155,6 +156,9 @@ export function AppLayout() {
           <span>More</span>
         </button>
       </nav>
+
+      {/* Global authenticated AI Voice Assistant */}
+      <AssistantWidget />
     </div>
   )
 }

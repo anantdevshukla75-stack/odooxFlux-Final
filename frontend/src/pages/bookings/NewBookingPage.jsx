@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { farmerApi } from '../../services/farmerApi'
@@ -28,9 +28,11 @@ import { IconInfo, IconMapPin } from '../../components/ui/Icons'
 
 export function NewBookingPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const preselectedFarmerId = searchParams.get('farmer_id') || ''
   const toast = useToast()
+  const prefillAppliedRef = useRef(false)
 
   const [farmerSearch, setFarmerSearch] = useState('')
   const debouncedFarmerSearch = useDebounce(farmerSearch, 250)
@@ -71,6 +73,40 @@ export function NewBookingPage() {
   const fieldId = watch('field_id')
   const rentalServiceId = watch('rental_service_id')
 
+  // Apply voice assistant prefill safely without auto-submitting
+  useEffect(() => {
+    if (prefillAppliedRef.current) return
+    const prefill = location.state?.assistantPrefill
+    if (!prefill || !services.data?.length) return
+    prefillAppliedRef.current = true
+
+    if (prefill.rental_service_id) {
+      setValue('rental_service_id', prefill.rental_service_id)
+    } else if (prefill.service_name) {
+      const match = services.data.find((s) =>
+        s.name.toLowerCase().includes(String(prefill.service_name).toLowerCase()),
+      )
+      if (match) setValue('rental_service_id', match.id)
+    }
+    if (prefill.area_acres != null) {
+      setValue('requested_quantity', String(prefill.area_acres))
+    }
+    if (prefill.requested_date) {
+      const time = prefill.requested_time || '08:00'
+      setValue('requested_start', `${prefill.requested_date}T${time}`)
+    }
+    if (prefill.crop) {
+      setValue('crop', String(prefill.crop).toLowerCase())
+    }
+    if (prefill.notes) {
+      setValue('notes', prefill.notes)
+    }
+    toast.info(
+      'Voice details prefilled. Please select the exact farmer and field before submitting.',
+      'Draft Prefilled',
+    )
+  }, [location.state, services.data, setValue, toast])
+
   const [selectedFarmerMeta, setSelectedFarmerMeta] = useState(null)
   const [fields, setFields] = useState([])
   const [fieldsLoading, setFieldsLoading] = useState(false)
@@ -92,7 +128,7 @@ export function NewBookingPage() {
       .then((res) => {
         if (active) setSelectedFarmerMeta(res)
       })
-      .catch(() => {})
+      .catch(() => { })
     return () => {
       active = false
     }

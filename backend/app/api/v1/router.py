@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     allocations,
+    assistant,
     auth,
     bookings,
     dashboard,
@@ -41,3 +42,4 @@ api_router.include_router(diesel.router, prefix="/diesel-logs", tags=["diesel"])
 api_router.include_router(diesel.costs_router, tags=["diesel"])
 api_router.include_router(maintenance.router, tags=["maintenance"])
 api_router.include_router(payroll.router, tags=["payroll"])
+api_router.include_router(assistant.router, prefix="/assistant", tags=["assistant"])

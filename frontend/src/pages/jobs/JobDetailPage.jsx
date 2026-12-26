@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { jobApi } from '../../services/jobApi'
@@ -37,12 +37,18 @@ import {
 const MAX_PHOTO_MB = 5
 const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
+function prefillAreaOrBlank(prefill) {
+  return prefill?.area_acres != null ? String(prefill.area_acres) : ''
+}
+
 export function JobDetailPage() {
   const { jobId } = useParams()
+  const location = useLocation()
   const navigate = useNavigate()
   const toast = useToast()
   const { hasRole } = useAuth()
   const isStaffBilling = hasRole('admin', 'manager')
+  const prefillAppliedRef = useRef(false)
 
   const detail = useAsync(() => jobApi.getJob(jobId), [jobId])
 
@@ -85,14 +91,21 @@ export function JobDetailPage() {
     reset({
       start_meter_hours: j.start_meter_hours ?? '',
       end_meter_hours: j.end_meter_hours ?? '',
-      actual_area_acres: j.actual_area_acres ?? '',
+      actual_area_acres: j.actual_area_acres ?? prefillAreaOrBlank(location.state?.assistantPrefill),
       non_billable_minutes: j.non_billable_minutes ?? 0,
-      operator_notes: j.operator_notes || '',
+      operator_notes: j.operator_notes || location.state?.assistantPrefill?.notes || '',
     })
+    if (location.state?.assistantPrefill && !prefillAppliedRef.current) {
+      prefillAppliedRef.current = true
+      toast.info(
+        'Voice completion notes prefilled. Verify actual meter readings before submitting.',
+        'Draft Prefilled',
+      )
+    }
     if (j.farmer_confirmation_method) {
       setConfirmMethod(j.farmer_confirmation_method)
     }
-  }, [detail.data, reset])
+  }, [detail.data, location.state, reset, toast])
 
   useEffect(() => {
     return () => {
