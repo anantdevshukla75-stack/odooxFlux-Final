@@ -1,0 +1,17 @@
+# Environment variables & database credentials (NEVER push these)
+.env
+.env.*
+
+# Python virtual environments & cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Node.js dependencies
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
