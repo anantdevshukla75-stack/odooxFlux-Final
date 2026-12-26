@@ -1,8 +1,7 @@
 """Repeatable seed data for development/demo.
 
 Idempotency: every seeded row gets a deterministic UUID (uuid5 of a stable name),
-so re-running the seed never duplicates data. Demo users are seeded separately
-once the auth workstream lands.
+so re-running the seed never duplicates data.
 
 Run from backend/:
     uv run python -m app.db.seed
@@ -14,6 +13,7 @@ from decimal import Decimal
 
 from sqlmodel import Session
 
+from app.core.security import hash_password
 from app.db.session import engine
 from app.models.farmer import Farmer
 from app.models.fleet import Machine, Operator
@@ -21,6 +21,7 @@ from app.models.field import FarmerField
 from app.models.maintenance import SparePart
 from app.models.service import RentalService
 from app.models.tool import Tool
+from app.models.user import User, UserRole
 from app.models.village import Village
 
 # Fixed namespace so uuid5 IDs are stable across machines and re-runs.
@@ -336,6 +337,34 @@ def seed_spare_parts(session: Session) -> tuple[int, int]:
     return created, len(parts)
 
 
+# Demo staff accounts (demo-only passwords; never use in production).
+DEMO_USERS = [
+    ("Demo Admin", "9900000001", UserRole.ADMIN.value, "admin1234", None),
+    ("Demo Manager", "9900000002", UserRole.MANAGER.value, "manager1234", None),
+    ("Demo Operator", "9900000003", UserRole.OPERATOR.value, "operator1234", "operator:01"),
+    ("Demo Mechanic", "9900000004", UserRole.MECHANIC.value, "mechanic1234", None),
+]
+
+
+def seed_users(session: Session) -> tuple[int, int]:
+    """Seed one demo account per staff role with Argon2id password hashes."""
+    created = 0
+    for full_name, phone, role, password, operator_key in DEMO_USERS:
+        _, is_new = get_or_create(
+            session,
+            User,
+            seed_id(f"user:{role}"),
+            full_name=full_name,
+            phone=phone,
+            password_hash=hash_password(password),
+            role=role,
+            operator_id=seed_id(operator_key) if operator_key else None,
+            is_active=True,
+        )
+        created += int(is_new)
+    return created, len(DEMO_USERS)
+
+
 def run_seed(seeders: list[Callable[[Session], tuple[int, int]]]) -> None:
     if engine is None:
         raise RuntimeError(
@@ -361,6 +390,7 @@ def main() -> None:
             seed_farmers_and_fields,
             seed_machines,
             seed_operators,
+            seed_users,
             seed_tools,
             seed_spare_parts,
         ]
