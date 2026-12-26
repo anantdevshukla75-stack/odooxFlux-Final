@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, DateTime, Index
+from sqlalchemy import CheckConstraint, Column, DateTime, Index, text
 from sqlmodel import Field, SQLModel
 
 
@@ -27,11 +27,18 @@ class MachineAssignment(SQLModel, table=True):
             "start_at",
             "end_at",
         ),
+        # One ACTIVE allocation per booking; a cancelled assignment frees the
+        # booking for reallocation (PLAN.md: "one active allocation per booking").
+        Index(
+            "uq_machine_assignments_active_booking",
+            "booking_id",
+            unique=True,
+            postgresql_where=text("status IN ('scheduled', 'started')"),
+        ),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    # One active allocation per booking in the baseline schema.
-    booking_id: uuid.UUID = Field(foreign_key="bookings.id", ondelete="RESTRICT", unique=True)
+    booking_id: uuid.UUID = Field(foreign_key="bookings.id", ondelete="RESTRICT")
     machine_id: uuid.UUID = Field(foreign_key="machines.id", ondelete="RESTRICT")
     operator_id: uuid.UUID = Field(foreign_key="operators.id", ondelete="RESTRICT")
     start_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
