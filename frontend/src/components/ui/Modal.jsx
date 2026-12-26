@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { IconX } from './Icons'
 import { cn } from '../../utils/cn'
 
@@ -36,7 +37,7 @@ export function Modal({
           ? 'max-w-4xl'
           : 'max-w-lg'
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
@@ -67,7 +68,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-charcoal-subtle transition-colors hover:bg-surface-subtle hover:text-charcoal"
+            className="cursor-pointer rounded-lg p-1.5 text-charcoal-subtle transition-colors hover:bg-surface-subtle hover:text-charcoal"
           >
             <IconX className="h-4.5 w-4.5" />
           </button>
@@ -81,6 +82,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
