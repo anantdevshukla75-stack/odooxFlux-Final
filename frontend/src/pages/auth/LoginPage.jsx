@@ -17,6 +17,7 @@ import {
   IconShield,
 } from '../../components/ui/Icons'
 import brandLogo from '../../assets/logo.png'
+import { LiquidChrome } from '../../animations'
 
 export function LoginPage() {
   const {
@@ -98,9 +99,27 @@ export function LoginPage() {
   return (
     <div className="grid min-h-screen bg-canvas lg:grid-cols-12">
       {/* Left operational identity panel */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-forest-900 p-10 text-white lg:col-span-5 lg:flex xl:p-14">
-        <div className="pointer-events-none absolute -right-24 -bottom-24 h-80 w-80 rounded-full bg-forest-700/30" />
-        <div className="pointer-events-none absolute -top-20 -left-20 h-64 w-64 rounded-full bg-amber-500/10" />
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-forest-950 p-10 text-white lg:col-span-5 lg:flex xl:p-14">
+        {/* Interactive WebGL liquid background reacting to cursor movement & clicks */}
+        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+          <LiquidChrome
+            color="#358f64"
+            speed={0.18}
+            amplitude={0.28}
+            frequencyX={2.8}
+            frequencyY={2.8}
+            detail={4}
+            roughness={0.32}
+            exposure={0.78}
+            interactive={true}
+            rippleStrength={1.15}
+            rippleSize={1}
+            tilt={1}
+            className="h-full w-full"
+          />
+          {/* Subtle forest scrim so white foreground typography stays high-contrast */}
+          <div className="absolute inset-0 bg-gradient-to-b from-forest-950/60 via-forest-950/45 to-forest-950/75" />
+        </div>
 
         <div className="relative z-10 w-fit rounded-2xl bg-white px-5 py-3 shadow-md">
           <img
