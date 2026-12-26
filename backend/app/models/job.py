@@ -73,3 +73,31 @@ class Job(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
+
+
+class DieselLog(SQLModel, table=True):
+    __tablename__ = "diesel_logs"
+    __table_args__ = (
+        CheckConstraint("quantity_litres > 0", name="ck_diesel_logs_quantity_positive"),
+        CheckConstraint("cost_amount >= 0", name="ck_diesel_logs_cost"),
+        CheckConstraint(
+            "odometer_or_meter_hours IS NULL OR odometer_or_meter_hours >= 0",
+            name="ck_diesel_logs_meter",
+        ),
+        Index("ix_diesel_logs_machine_filled_at", "machine_id", "filled_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    machine_id: uuid.UUID = Field(foreign_key="machines.id", ondelete="RESTRICT")
+    job_id: uuid.UUID | None = Field(
+        default=None, foreign_key="jobs.id", ondelete="RESTRICT"
+    )
+    filled_at: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    quantity_litres: Decimal = Field(sa_column=Column(Numeric(10, 2), nullable=False))
+    cost_amount: Decimal = Field(sa_column=Column(Numeric(12, 2), nullable=False))
+    odometer_or_meter_hours: Decimal | None = Field(
+        default=None, sa_column=Column(Numeric(12, 2), nullable=True)
+    )
+    receipt_photo_key: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    recorded_by_user_id: uuid.UUID = Field(foreign_key="users.id", ondelete="RESTRICT")
+    notes: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
