@@ -15,7 +15,9 @@ from decimal import Decimal
 from sqlmodel import Session
 
 from app.db.session import engine
+from app.models.farmer import Farmer
 from app.models.fleet import Machine, Operator
+from app.models.field import FarmerField
 from app.models.maintenance import SparePart
 from app.models.service import RentalService
 from app.models.tool import Tool
@@ -121,6 +123,74 @@ def seed_villages(session: Session) -> tuple[int, int]:
         )
         created += int(is_new)
     return created, len(VILLAGE_NAMES)
+
+
+# Demo farmers and their fields (acres). Farmer 01 + "North Field" (3.5 acres)
+# matches PLAN.md acceptance Scenario 1. Phones are clearly synthetic.
+DEMO_FARMERS = [
+    (
+        "Ramesh Patel",
+        "9700000001",
+        "Simrol",
+        [
+            ("North Field", "3.500", "Near the canal"),
+            ("Canal Field", "2.000", None),
+        ],
+    ),
+    ("Sunita Devi", "9700000002", "Hatod", [("East Field", "4.250", None)]),
+    (
+        "Mangal Singh",
+        "9700000003",
+        "Depalpur",
+        [
+            ("West Field", "1.750", None),
+            ("River Field", "2.500", "Low-lying land near the river"),
+        ],
+    ),
+    ("Kailash Yadav", "9700000004", "Betma", [("Home Field", "5.000", None)]),
+    ("Gopal Patidar", "9700000005", "Sanwer", [("Well Field", "3.000", None)]),
+    ("Anita Bai", "9700000006", "Mhow", [("Back Field", "2.250", None)]),
+]
+
+
+def seed_farmers_and_fields(session: Session) -> tuple[int, int]:
+    created_farmers = 0
+    created_fields = 0
+    total_fields = 0
+
+    for i, (name, phone, village, fields) in enumerate(DEMO_FARMERS, start=1):
+        farmer_id = seed_id(f"farmer:{i:02d}")
+        village_id = seed_id(f"village:{village}")
+        _, is_new = get_or_create(
+            session,
+            Farmer,
+            farmer_id,
+            full_name=name,
+            phone=phone,
+            village_id=village_id,
+            preferred_language="hi",
+        )
+        created_farmers += int(is_new)
+
+        for j, (field_name, acres, note) in enumerate(fields, start=1):
+            total_fields += 1
+            values = {
+                "name": field_name,
+                "area_acres": Decimal(acres),
+                "farmer_id": farmer_id,
+                "village_id": village_id,
+            }
+            if note:
+                values["location_note"] = note
+            _, is_new = get_or_create(
+                session,
+                FarmerField,
+                seed_id(f"field:{i:02d}-{j:02d}"),
+                **values,
+            )
+            created_fields += int(is_new)
+
+    return created_farmers + created_fields, len(DEMO_FARMERS) + total_fields
 
 
 def seed_machines(session: Session) -> tuple[int, int]:
@@ -288,6 +358,7 @@ def main() -> None:
         [
             seed_rental_services,
             seed_villages,
+            seed_farmers_and_fields,
             seed_machines,
             seed_operators,
             seed_tools,
