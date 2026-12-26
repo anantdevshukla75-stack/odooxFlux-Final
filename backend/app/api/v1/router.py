@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     machines,
     maintenance,
     operators,
+    payroll,
     services,
     tools,
     villages,
@@ -39,3 +40,4 @@ api_router.include_router(tools.rentals_router, tags=["tool-rentals"])
 api_router.include_router(diesel.router, prefix="/diesel-logs", tags=["diesel"])
 api_router.include_router(diesel.costs_router, tags=["diesel"])
 api_router.include_router(maintenance.router, tags=["maintenance"])
+api_router.include_router(payroll.router, tags=["payroll"])
