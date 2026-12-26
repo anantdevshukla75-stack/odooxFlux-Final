@@ -79,13 +79,6 @@ export function formatDate(isoString) {
   return dateFormatter.format(d)
 }
 
-export function formatShortDate(isoString) {
-  if (!isoString) return '—'
-  const d = new Date(isoString)
-  if (Number.isNaN(d.getTime())) return '—'
-  return shortDateFormatter.format(d)
-}
-
 export function formatDateTime(isoString) {
   if (!isoString) return '—'
   const d = new Date(isoString)
@@ -140,9 +133,4 @@ export function toISTDateTimeLocal(isoString) {
 export function fromISTDateTimeLocal(localValue) {
   if (!localValue) return null
   return `${localValue}:00+05:30`
-}
-
-export function capitalize(str) {
-  if (!str) return ''
-  return str.charAt(0).toUpperCase() + str.slice(1).replace(/_/g, ' ')
 }

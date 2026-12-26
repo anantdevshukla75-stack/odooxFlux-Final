@@ -118,3 +118,24 @@
 .font-hindi {
   font-family: var(--font-hindi);
 }
+
+@media print {
+  aside,
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  main {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-surface {
+    box-shadow: none !important;
+    border-color: #d4d4d4 !important;
+  }
+}

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { bookingApi } from '../../services/bookingApi'
 import { fleetApi } from '../../services/fleetApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
 import {
   formatAcres,
+  formatTime,
   formatTimeRange,
   fromISTDateTimeLocal,
   toISTDateTimeLocal,
@@ -14,28 +15,90 @@ import { validateDateRange } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
-import { Button } from '../../components/ui/Button'
+import { Button, IconButton } from '../../components/ui/Button'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
-import { FormField, Input, Select, Textarea } from '../../components/ui/Input'
+import { DateTimeInput, FormField, Input, Select, Textarea } from '../../components/ui/Input'
+import { FormGrid } from '../../components/ui/FormLayout'
+import { Tabs } from '../../components/ui/Tabs'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
+import { RescheduleDrawer } from './RescheduleDrawer'
 import {
   IconAlertCircle,
   IconAlertTriangle,
   IconCalendar,
   IconCheckCircle,
+  IconChevronLeft,
+  IconChevronRight,
+  IconInfo,
   IconTractor,
   IconUserCheck,
 } from '../../components/ui/Icons'
 
+const TIMELINE_START_HOUR = 5
+const TIMELINE_END_HOUR = 21
+const TIMELINE_HOURS = Array.from(
+  { length: TIMELINE_END_HOUR - TIMELINE_START_HOUR + 1 },
+  (_, i) => TIMELINE_START_HOUR + i,
+)
+const TOTAL_TIMELINE_MINUTES = (TIMELINE_END_HOUR - TIMELINE_START_HOUR) * 60
+
+function toISTDateKey(dateLike) {
+  const d = new Date(dateLike)
+  if (Number.isNaN(d.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d)
+}
+
+function addDays(dateKey, delta) {
+  const d = new Date(`${dateKey}T12:00:00+05:30`)
+  d.setDate(d.getDate() + delta)
+  return toISTDateKey(d)
+}
+
+function getISTHourMinutes(isoString) {
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date(isoString))
+  const h = Number(parts.find((p) => p.type === 'hour')?.value || 0)
+  const m = Number(parts.find((p) => p.type === 'minute')?.value || 0)
+  return (h === 24 ? 0 : h) * 60 + m
+}
+
+function formatDayLabel(dateKey) {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  }).format(new Date(`${dateKey}T12:00:00+05:30`))
+}
+
+const ASSIGNMENT_TONE = {
+  scheduled: 'bg-status-info-bg border-status-info-border text-status-info hover:bg-[#dfeff7]',
+  started: 'bg-forest-50 border-forest-500/40 text-forest-900 hover:bg-forest-100/80',
+  completed: 'bg-surface-subtle border-border-subtle text-charcoal-muted hover:bg-sage-100/60',
+}
+
 export function SchedulePage() {
-  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const preselectedBookingId = searchParams.get('booking_id') || ''
   const toast = useToast()
 
+  const [viewMode, setViewMode] = useState('day') // 'day' | 'week'
+  const [focusDate, setFocusDate] = useState(() => toISTDateKey(new Date()))
+  const [activeAssignment, setActiveAssignment] = useState(null)
+
   const queue = useAsync(() => bookingApi.getQueue(), [])
   const services = useAsync(() => fleetApi.listServices(), [])
+  const allMachines = useAsync(() => fleetApi.listMachines(), [])
 
   const [selectedBookingId, setSelectedBookingId] = useState(preselectedBookingId)
   const [serviceId, setServiceId] = useState('')
@@ -51,12 +114,12 @@ export function SchedulePage() {
 
   const selectedBooking = (queue.data || []).find((b) => b.id === selectedBookingId)
 
-  // Prefill window & service when selecting a queued booking
   useEffect(() => {
     if (!selectedBooking) return
     setServiceId(selectedBooking.rental_service_id)
     if (selectedBooking.requested_start_at) {
       setStartLocal(toISTDateTimeLocal(selectedBooking.requested_start_at))
+      setFocusDate(toISTDateKey(selectedBooking.requested_start_at))
     }
     if (selectedBooking.requested_end_at) {
       setEndLocal(toISTDateTimeLocal(selectedBooking.requested_end_at))
@@ -72,13 +135,39 @@ export function SchedulePage() {
     () =>
       bookingApi.getAvailability({
         service_id: serviceId || undefined,
+        village_id: selectedBooking?.village_id || undefined,
         start_at: !dateErr && startIso ? startIso : undefined,
         end_at: !dateErr && endIso ? endIso : undefined,
         buffer_before_minutes: bufferBefore,
         buffer_after_minutes: bufferAfter,
       }),
-    [serviceId, startIso, endIso, dateErr, bufferBefore, bufferAfter],
+    [
+      serviceId,
+      selectedBooking?.village_id,
+      startIso,
+      endIso,
+      dateErr,
+      bufferBefore,
+      bufferAfter,
+    ],
   )
+
+  const weekDates = useMemo(() => {
+    const base = new Date(`${focusDate}T12:00:00+05:30`)
+    const day = base.getDay() // 0 = Sun
+    const diffToMon = day === 0 ? -6 : 1 - day
+    const startKey = addDays(focusDate, diffToMon)
+    return Array.from({ length: 7 }, (_, i) => addDays(startKey, i))
+  }, [focusDate])
+
+  const activeAssignments = availability.data?.active_assignments || []
+  const timelineMachines = allMachines.data || []
+
+  const refreshAll = () => {
+    queue.refetch()
+    availability.refetch()
+    allMachines.refetch()
+  }
 
   const handleAllocate = async (e) => {
     e.preventDefault()
@@ -116,12 +205,12 @@ export function SchedulePage() {
       setSelectedMachineId('')
       setSelectedOperatorId('')
       setNotes('')
-      queue.refetch()
-      availability.refetch()
+      refreshAll()
     } catch (err) {
       setConflictError({
         code: err.code,
         message: err.message,
+        conflicts: err.raw?.detail?.conflicts || null,
       })
       toast.error(err.message, 'Allocation rejected')
     } finally {
@@ -133,15 +222,253 @@ export function SchedulePage() {
     <PageTransition>
       <PageHeader
         title="Schedule & Allocation"
-        description="Check compatible machines, operator availability, and manual travel buffers. Overlapping reservations are blocked by the backend."
+        description="Backend-verified machine and operator availability, manual travel buffers, and conflict-checked allocation."
       />
+
+      {/* Timeline Board (Day / Week) */}
+      <Card className="mb-6">
+        <div className="flex flex-col gap-3 border-b border-border-subtle px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <IconButton
+              label="Previous period"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setFocusDate((d) => addDays(d, viewMode === 'week' ? -7 : -1))
+              }
+            >
+              <IconChevronLeft className="h-4 w-4" />
+            </IconButton>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => setFocusDate(toISTDateKey(new Date()))}
+            >
+              Today
+            </Button>
+            <IconButton
+              label="Next period"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setFocusDate((d) => addDays(d, viewMode === 'week' ? 7 : 1))
+              }
+            >
+              <IconChevronRight className="h-4 w-4" />
+            </IconButton>
+            <span className="ml-2 font-display text-sm font-bold text-charcoal">
+              {viewMode === 'day'
+                ? formatDayLabel(focusDate)
+                : `${formatDayLabel(weekDates[0])} – ${formatDayLabel(weekDates[6])}`}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="hidden items-center gap-3 text-[11px] text-charcoal-subtle md:flex">
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-xs border border-status-info-border bg-status-info-bg" />
+                Scheduled
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-xs border border-forest-500/40 bg-forest-50" />
+                In progress
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-xs border border-amber-200 bg-amber-50" />
+                Travel buffer
+              </span>
+            </div>
+            <Tabs
+              active={viewMode}
+              onChange={setViewMode}
+              items={[
+                { value: 'day', label: 'Day Timeline' },
+                { value: 'week', label: 'Week View' },
+              ]}
+            />
+          </div>
+        </div>
+
+        {allMachines.loading || availability.loading ? (
+          <LoadingRows rows={4} />
+        ) : viewMode === 'day' ? (
+          <div className="overflow-x-auto">
+            <div className="min-w-[820px]">
+              {/* Hour header */}
+              <div className="grid grid-cols-[170px_1fr] border-b border-border-subtle bg-canvas/60 text-[10px] font-semibold text-charcoal-subtle">
+                <div className="px-4 py-2 uppercase">Machine (IST)</div>
+                <div className="relative flex justify-between px-2 py-2">
+                  {TIMELINE_HOURS.filter((h) => h % 2 === 1).map((h) => (
+                    <span key={h} className="tabular-nums">
+                      {String(h).padStart(2, '0')}:00
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Machine rows */}
+              <div className="divide-y divide-border-subtle/70">
+                {timelineMachines.map((mac) => {
+                  const isDown = ['maintenance', 'breakdown', 'inactive'].includes(mac.status)
+                  const slots = activeAssignments.filter(
+                    (a) => a.machine_id === mac.id && toISTDateKey(a.start_at) === focusDate,
+                  )
+                  return (
+                    <div
+                      key={mac.id}
+                      className={`grid min-h-[58px] grid-cols-[170px_1fr] items-stretch ${
+                        isDown ? 'bg-status-danger-bg/35' : ''
+                      }`}
+                    >
+                      <div className="flex flex-col justify-center border-r border-border-subtle/70 px-4 py-2">
+                        <p className="truncate text-xs font-semibold text-charcoal">
+                          {mac.name}
+                        </p>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-charcoal-subtle">
+                            {mac.asset_code}
+                          </span>
+                          {isDown && <StatusBadge status={mac.status} dot={false} className="px-1.5 py-0 text-[10px]" />}
+                        </div>
+                      </div>
+
+                      <div className="relative bg-[linear-gradient(to_right,rgba(227,224,216,0.45)_1px,transparent_1px)] bg-[length:12.5%_100%]">
+                        {slots.map((slot) => {
+                          const sMin = getISTHourMinutes(slot.start_at) - TIMELINE_START_HOUR * 60
+                          const eMin = getISTHourMinutes(slot.end_at) - TIMELINE_START_HOUR * 60
+                          const bufB = Number(slot.buffer_before_minutes || 0)
+                          const bufA = Number(slot.buffer_after_minutes || 0)
+
+                          const leftPct = Math.max(0, (sMin / TOTAL_TIMELINE_MINUTES) * 100)
+                          const widthPct = Math.max(4, ((eMin - sMin) / TOTAL_TIMELINE_MINUTES) * 100)
+                          const bufLeftPct = Math.max(
+                            0,
+                            ((sMin - bufB) / TOTAL_TIMELINE_MINUTES) * 100,
+                          )
+                          const bufWidthPct = Math.min(
+                            100 - bufLeftPct,
+                            ((eMin - sMin + bufB + bufA) / TOTAL_TIMELINE_MINUTES) * 100,
+                          )
+
+                          return (
+                            <div key={slot.id}>
+                              {/* Travel buffer wing */}
+                              <div
+                                aria-hidden="true"
+                                style={{
+                                  left: `${bufLeftPct}%`,
+                                  width: `${bufWidthPct}%`,
+                                }}
+                                className="absolute top-2 bottom-2 rounded-md border border-dashed border-amber-300/80 bg-amber-50/70"
+                              />
+                              {/* Booked slot */}
+                              <button
+                                type="button"
+                                onClick={() => setActiveAssignment(slot)}
+                                style={{
+                                  left: `${leftPct}%`,
+                                  width: `${widthPct}%`,
+                                }}
+                                title={`${slot.booking_code} — click to inspect or reschedule`}
+                                className={`absolute top-2 bottom-2 z-10 flex cursor-pointer flex-col justify-center overflow-hidden rounded-md border px-2 text-left transition-colors ${
+                                  ASSIGNMENT_TONE[slot.status] || ASSIGNMENT_TONE.scheduled
+                                }`}
+                              >
+                                <span className="truncate font-mono text-[10px] font-bold">
+                                  {slot.booking_code}
+                                </span>
+                                <span className="truncate text-[10px]">
+                                  {slot.operator_name} · {formatTime(slot.start_at)}
+                                </span>
+                              </button>
+                            </div>
+                          )
+                        })}
+                        {isDown && slots.length === 0 && (
+                          <div className="flex h-full items-center px-3 text-[11px] font-medium text-status-danger">
+                            Unavailable — {mac.status}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Week grid */
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+              <thead className="border-b border-border-subtle bg-canvas/60 text-[11px] text-charcoal-subtle">
+                <tr>
+                  <th className="w-40 px-4 py-2.5 font-semibold uppercase">Machine</th>
+                  {weekDates.map((dk) => (
+                    <th
+                      key={dk}
+                      className={`border-l border-border-subtle/70 px-2 py-2.5 text-center font-semibold ${
+                        dk === toISTDateKey(new Date()) ? 'bg-forest-50 text-forest-800' : ''
+                      }`}
+                    >
+                      {formatDayLabel(dk)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle/70">
+                {timelineMachines.map((mac) => (
+                  <tr key={mac.id}>
+                    <td className="px-4 py-3 align-top">
+                      <p className="font-semibold text-charcoal">{mac.name}</p>
+                      <p className="font-mono text-[10px] text-charcoal-subtle">
+                        {mac.asset_code}
+                      </p>
+                    </td>
+                    {weekDates.map((dk) => {
+                      const daySlots = activeAssignments.filter(
+                        (a) => a.machine_id === mac.id && toISTDateKey(a.start_at) === dk,
+                      )
+                      return (
+                        <td
+                          key={dk}
+                          className="border-l border-border-subtle/70 p-1.5 align-top"
+                        >
+                          <div className="space-y-1">
+                            {daySlots.map((slot) => (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                onClick={() => setActiveAssignment(slot)}
+                                className={`block w-full cursor-pointer rounded border px-1.5 py-1 text-left transition-colors ${
+                                  ASSIGNMENT_TONE[slot.status] || ASSIGNMENT_TONE.scheduled
+                                }`}
+                              >
+                                <p className="truncate font-mono text-[10px] font-bold">
+                                  {slot.booking_code}
+                                </p>
+                                <p className="truncate text-[10px]">
+                                  {formatTime(slot.start_at)}
+                                </p>
+                              </button>
+                            ))}
+                          </div>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Allocation Builder */}
         <Card className="lg:col-span-5">
           <CardHeader
             title="Allocate a Booking"
-            description="No automatic GPS routing — enter travel buffer minutes manually."
+            description="No frontend-only availability logic — slots are checked by the backend."
           />
           <CardBody>
             <form onSubmit={handleAllocate} className="space-y-4">
@@ -196,11 +523,10 @@ export function SchedulePage() {
                 </Select>
               </FormField>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <FormField label="Start time (IST)" htmlFor="sch-start" required>
-                  <Input
+              <FormGrid>
+                <FormField label="Start time" htmlFor="sch-start" required>
+                  <DateTimeInput
                     id="sch-start"
-                    type="datetime-local"
                     value={startLocal}
                     onChange={(e) => {
                       setStartLocal(e.target.value)
@@ -209,14 +535,13 @@ export function SchedulePage() {
                   />
                 </FormField>
                 <FormField
-                  label="End time (IST)"
+                  label="End time"
                   htmlFor="sch-end"
                   required
                   error={dateErr}
                 >
-                  <Input
+                  <DateTimeInput
                     id="sch-end"
-                    type="datetime-local"
                     value={endLocal}
                     onChange={(e) => {
                       setEndLocal(e.target.value)
@@ -224,9 +549,9 @@ export function SchedulePage() {
                     }}
                   />
                 </FormField>
-              </div>
+              </FormGrid>
 
-              <div className="grid grid-cols-2 gap-3">
+              <FormGrid>
                 <FormField label="Buffer before" htmlFor="sch-buf-b">
                   <Input
                     id="sch-buf-b"
@@ -249,7 +574,7 @@ export function SchedulePage() {
                     suffix="min"
                   />
                 </FormField>
-              </div>
+              </FormGrid>
 
               <FormField label="Machine" htmlFor="sch-mac" required>
                 <Select
@@ -295,21 +620,50 @@ export function SchedulePage() {
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Travel instructions, landmark, implement setup…"
+                  placeholder="Travel instructions, landmark, manual notes…"
                 />
               </FormField>
 
               {conflictError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger"
+                  className="space-y-2 rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-xs text-status-danger"
                 >
-                  <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <div>
-                    <p className="font-semibold">
-                      Allocation Conflict ({conflictError.code})
-                    </p>
-                    <p className="mt-0.5">{conflictError.message}</p>
+                  <div className="flex items-start gap-2 font-semibold">
+                    <IconAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>Allocation Conflict ({conflictError.code})</span>
+                  </div>
+                  {conflictError.conflicts?.length ? (
+                    <ul className="ml-6 list-disc space-y-1">
+                      {conflictError.conflicts.map((item, idx) => (
+                        <li key={idx}>
+                          <strong className="uppercase">{item.type} conflict:</strong>{' '}
+                          {item.message}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="ml-6">{conflictError.message}</p>
+                  )}
+                  <div className="ml-6 flex flex-wrap gap-2 pt-1">
+                    {conflictError.conflicts?.some((c) => c.type === 'machine') && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => setSelectedMachineId('')}
+                      >
+                        Choose another machine
+                      </Button>
+                    )}
+                    {conflictError.conflicts?.some((c) => c.type === 'operator') && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => setSelectedOperatorId('')}
+                      >
+                        Choose another operator
+                      </Button>
+                    )}
                   </div>
                 </div>
               )}
@@ -318,11 +672,20 @@ export function SchedulePage() {
                 <IconCalendar className="h-4 w-4" />
                 Reserve Machine &amp; Operator
               </Button>
+
+              <div className="flex items-start gap-2 rounded-lg border border-amber-100 bg-amber-50/70 p-2.5 text-[11px] text-amber-700">
+                <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <strong>Open decision OD-04:</strong> Compatibility currently maps one service
+                  per machine. Joint tractor + implement reservation requires a backend schema
+                  update before being claimed as supported.
+                </span>
+              </div>
             </form>
           </CardBody>
         </Card>
 
-        {/* Availability Board */}
+        {/* Availability Lists & Assignment Table */}
         <div className="space-y-6 lg:col-span-7">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Card>
@@ -330,8 +693,8 @@ export function SchedulePage() {
                 title="Machine Availability"
                 description={
                   startIso && endIso && !dateErr
-                    ? 'For selected window + buffers'
-                    : 'Current status snapshot'
+                    ? 'From GET /availability with buffers'
+                    : 'Current operational status'
                 }
               />
               {availability.loading ? (
@@ -443,12 +806,12 @@ export function SchedulePage() {
 
           <Card>
             <CardHeader
-              title="Scheduled Assignments"
-              description="All reserved, active, and completed slots including travel buffers"
+              title="All Scheduled Assignments"
+              description="Click any row or timeline block to inspect, reschedule, or release."
             />
             {availability.loading ? (
               <LoadingRows rows={3} />
-            ) : !availability.data?.active_assignments?.length ? (
+            ) : !activeAssignments.length ? (
               <EmptyState
                 icon={IconCheckCircle}
                 title="No assignments scheduled"
@@ -465,11 +828,8 @@ export function SchedulePage() {
                   </tr>
                 </TableHead>
                 <tbody>
-                  {availability.data.active_assignments.map((a) => (
-                    <Tr
-                      key={a.id}
-                      onClick={() => navigate(`/bookings/${a.booking_id}`)}
-                    >
+                  {activeAssignments.map((a) => (
+                    <Tr key={a.id} onClick={() => setActiveAssignment(a)}>
                       <Td>
                         <p className="font-mono text-xs font-semibold text-forest-900">
                           {a.booking_code}
@@ -505,6 +865,12 @@ export function SchedulePage() {
           </Card>
         </div>
       </div>
+
+      <RescheduleDrawer
+        assignment={activeAssignment}
+        onClose={() => setActiveAssignment(null)}
+        onUpdated={refreshAll}
+      />
     </PageTransition>
   )
 }

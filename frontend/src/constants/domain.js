@@ -4,13 +4,6 @@
  * Do not invent or rename backend enum values here without updating PLAN.md.
  */
 
-export const USER_ROLES = {
-  ADMIN: 'admin',
-  MANAGER: 'manager',
-  OPERATOR: 'operator',
-  MECHANIC: 'mechanic',
-}
-
 export const ROLE_LABELS = {
   admin: 'Owner / Admin',
   manager: 'Manager / Dispatcher',

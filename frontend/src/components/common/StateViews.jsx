@@ -1,7 +1,8 @@
 import { createElement } from 'react'
-import { IconAlertCircle, IconInfo, IconRefresh, IconSprout } from '../ui/Icons'
+import { IconAlertCircle, IconInfo, IconRefresh } from '../ui/Icons'
 import { Button } from '../ui/Button'
 import { cn } from '../../utils/cn'
+import brandLogo from '../../assets/logo.png'
 
 export function LoadingRows({ rows = 5, className }) {
   return (
@@ -44,33 +45,14 @@ export function StatCardSkeleton({ count = 4, className }) {
   )
 }
 
-export function CardSkeleton({ lines = 3, className }) {
-  return (
-    <div
-      aria-busy="true"
-      aria-label="Loading content"
-      className={cn(
-        'space-y-3 rounded-xl border border-border-subtle bg-surface p-5 shadow-[var(--shadow-card)]',
-        className,
-      )}
-    >
-      <div className="skeleton-shimmer h-4 w-1/3 rounded" />
-      {Array.from({ length: lines }).map((_, i) => (
-        <div
-          key={i}
-          className={cn('skeleton-shimmer h-3 rounded', i === lines - 1 ? 'w-2/3' : 'w-full')}
-        />
-      ))}
-    </div>
-  )
-}
-
 export function PageLoader({ label = 'Loading workspace…' }) {
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-8 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-forest-50 text-forest-700">
-        <IconSprout className="h-5 w-5 animate-pulse" />
-      </div>
+      <img
+        src={brandLogo}
+        alt="Dharti Agri Rentals"
+        className="h-14 w-auto animate-pulse object-contain mix-blend-multiply"
+      />
       <p className="text-sm font-medium text-charcoal-muted">{label}</p>
     </div>
   )

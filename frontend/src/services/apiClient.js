@@ -52,10 +52,6 @@ export function isMockMode() {
   return USE_MOCK_API
 }
 
-export function getApiBaseUrl() {
-  return API_BASE_URL
-}
-
 /**
  * Standardized error class surfaced across all API services.
  */

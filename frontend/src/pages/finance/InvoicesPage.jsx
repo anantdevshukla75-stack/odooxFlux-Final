@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { invoiceApi } from '../../services/invoiceApi'
 import { jobApi } from '../../services/jobApi'
@@ -14,32 +14,57 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { StatusBadge } from '../../components/ui/Badge'
-import { FormField, Input, Select } from '../../components/ui/Input'
+import { FormField, Input, SearchInput, Select } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Tabs } from '../../components/ui/Tabs'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
-import { IconPlus, IconReceipt } from '../../components/ui/Icons'
+import { IconAlertTriangle, IconPlus, IconReceipt } from '../../components/ui/Icons'
 
 export function InvoicesPage() {
   const navigate = useNavigate()
   const toast = useToast()
 
-  const [tab, setTab] = useState('invoices')
+  const [tab, setTab] = useState('invoices') // 'invoices' | 'dues' | 'payments'
   const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
   const [showGenerate, setShowGenerate] = useState(false)
   const [selectedJobId, setSelectedJobId] = useState('')
   const [discount, setDiscount] = useState('0')
   const [generating, setGenerating] = useState(false)
 
   const invoices = useAsync(
-    () => invoiceApi.listInvoices({ status: statusFilter || undefined }),
-    [statusFilter],
+    () =>
+      invoiceApi.listInvoices({
+        status: tab === 'invoices' && statusFilter ? statusFilter : undefined,
+      }),
+    [tab, statusFilter],
   )
   const payments = useAsync(() => invoiceApi.listPayments(), [])
   const completedJobs = useAsync(() => jobApi.listJobs({ status: 'completed' }), [])
 
   const billableJobs = (completedJobs.data || []).filter((j) => !j.invoice_id)
+
+  const duesList = useMemo(() => {
+    return (invoices.data || []).filter(
+      (inv) =>
+        !['draft', 'void', 'paid'].includes(inv.status) &&
+        Number(inv.balance_due) > 0,
+    )
+  }, [invoices.data])
+
+  const filteredInvoices = useMemo(() => {
+    const source = tab === 'dues' ? duesList : invoices.data || []
+    const q = search.trim().toLowerCase()
+    if (!q) return source
+    return source.filter(
+      (inv) =>
+        inv.invoice_number?.toLowerCase().includes(q) ||
+        inv.farmer_name?.toLowerCase().includes(q) ||
+        inv.village_name?.toLowerCase().includes(q) ||
+        inv.booking_code?.toLowerCase().includes(q),
+    )
+  }, [tab, duesList, invoices.data, search])
 
   const handleGenerate = async (e) => {
     e.preventDefault()
@@ -69,7 +94,7 @@ export function InvoicesPage() {
     <PageTransition>
       <PageHeader
         title="Invoices & Payments"
-        description="Itemized rental bills (No GST in MVP) with backend-computed balances and manual cash/UPI payment recording."
+        description="Itemized rental bills (No GST in MVP), outstanding dues tracking, and manual cash/UPI payment recording."
         actions={
           <Button
             size="sm"
@@ -86,22 +111,36 @@ export function InvoicesPage() {
       />
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-border-subtle px-4 pt-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-border-subtle px-4 pt-2 md:flex-row md:items-center md:justify-between">
           <Tabs
             variant="underline"
             active={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              setTab(next)
+              setStatusFilter('')
+            }}
             items={[
-              { value: 'invoices', label: 'Invoices', count: invoices.data?.length },
+              { value: 'invoices', label: 'All Invoices', count: invoices.data?.length },
+              { value: 'dues', label: 'Outstanding Dues', count: duesList.length },
               { value: 'payments', label: 'Payment History', count: payments.data?.length },
             ]}
           />
-          {tab === 'invoices' && (
-            <div className="pb-2 sm:pb-0">
+        </div>
+
+        {(tab === 'invoices' || tab === 'dues') && (
+          <div className="flex flex-col gap-3 border-b border-border-subtle p-4 sm:flex-row sm:items-center">
+            <SearchInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onClear={() => setSearch('')}
+              placeholder="Search invoice number, farmer, village, or booking…"
+              className="flex-1"
+            />
+            {tab === 'invoices' && (
               <Select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-8.5 w-44 text-xs"
+                className="sm:w-48"
                 aria-label="Filter invoices by status"
               >
                 <option value="">All statuses</option>
@@ -111,22 +150,30 @@ export function InvoicesPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        {tab === 'invoices' ? (
+        {tab === 'invoices' || tab === 'dues' ? (
           invoices.loading ? (
             <LoadingRows rows={4} />
           ) : invoices.error ? (
             <div className="p-5">
               <ErrorState error={invoices.error} onRetry={invoices.refetch} />
             </div>
-          ) : !invoices.data?.length ? (
+          ) : !filteredInvoices.length ? (
             <EmptyState
-              icon={IconReceipt}
-              title="No invoices found"
-              description="Complete a job with farmer confirmation, then generate an itemized invoice."
+              icon={tab === 'dues' ? IconAlertTriangle : IconReceipt}
+              title={
+                tab === 'dues'
+                  ? 'No outstanding dues'
+                  : 'No invoices found'
+              }
+              description={
+                tab === 'dues'
+                  ? 'All issued invoices have zero balance due.'
+                  : 'Complete a job with farmer confirmation, then generate an itemized invoice.'
+              }
             />
           ) : (
             <TableContainer>
@@ -142,10 +189,11 @@ export function InvoicesPage() {
                 </tr>
               </TableHead>
               <tbody>
-                {invoices.data.map((inv) => (
+                {filteredInvoices.map((inv) => (
                   <Tr
                     key={inv.id}
                     onClick={() => navigate(`/invoices/${inv.id}`)}
+                    className={inv.status === 'overdue' ? 'bg-status-danger-bg/30' : undefined}
                   >
                     <Td>
                       <p className="font-mono text-xs font-semibold text-forest-900">
@@ -204,7 +252,7 @@ export function InvoicesPage() {
           <TableContainer>
             <TableHead>
               <tr>
-                <Th>Paid At</Th>
+                <Th>Paid At (IST)</Th>
                 <Th>Invoice</Th>
                 <Th>Farmer</Th>
                 <Th>Method &amp; Ref</Th>
@@ -269,8 +317,8 @@ export function InvoicesPage() {
       >
         {!billableJobs.length ? (
           <p className="text-sm text-charcoal-muted">
-            All completed jobs with farmer confirmation have already been invoiced. Complete a job
-            first from the Jobs screen.
+            All completed jobs with farmer confirmation have already been invoiced. Complete a
+            job first from the Jobs screen.
           </p>
         ) : (
           <form id="gen-inv-form" onSubmit={handleGenerate} className="space-y-4">

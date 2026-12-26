@@ -1,22 +1,44 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
 import { JOB_STATUS_OPTIONS } from '../../constants/domain'
-import { formatAcres, formatDateTime, formatHours } from '../../utils/format'
+import {
+  formatAcres,
+  formatHours,
+  formatTimeRange,
+} from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
 import { Select } from '../../components/ui/Input'
+import { Tabs } from '../../components/ui/Tabs'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
-import { IconCheckCircle, IconChevronRight, IconPlayCircle } from '../../components/ui/Icons'
+import {
+  IconCheckCircle,
+  IconChevronRight,
+  IconClock,
+  IconPlayCircle,
+} from '../../components/ui/Icons'
+
+function isTodayIST(isoString) {
+  if (!isoString) return false
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  return fmt.format(new Date(isoString)) === fmt.format(new Date())
+}
 
 export function JobsPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const isOperator = user?.role === 'operator'
+  const [bucket, setBucket] = useState('active') // 'active' | 'today' | 'upcoming' | 'all'
   const [statusFilter, setStatusFilter] = useState('')
 
   const jobs = useAsync(
@@ -24,23 +46,56 @@ export function JobsPage() {
     [statusFilter],
   )
 
+  const counts = useMemo(() => {
+    const list = jobs.data || []
+    return {
+      active: list.filter((j) =>
+        ['not_started', 'in_progress', 'awaiting_confirmation'].includes(j.status),
+      ).length,
+      today: list.filter((j) =>
+        isTodayIST(j.scheduled_start_at || j.started_at || j.created_at),
+      ).length,
+      upcoming: list.filter((j) => j.status === 'not_started').length,
+      all: list.length,
+    }
+  }, [jobs.data])
+
+  const visibleJobs = useMemo(() => {
+    const list = jobs.data || []
+    if (statusFilter) return list
+    if (bucket === 'active') {
+      return list.filter((j) =>
+        ['not_started', 'in_progress', 'awaiting_confirmation'].includes(j.status),
+      )
+    }
+    if (bucket === 'today') {
+      return list.filter((j) =>
+        isTodayIST(j.scheduled_start_at || j.started_at || j.created_at),
+      )
+    }
+    if (bucket === 'upcoming') {
+      return list.filter((j) => j.status === 'not_started')
+    }
+    return list
+  }, [jobs.data, bucket, statusFilter])
+
   return (
     <PageTransition>
       <PageHeader
         title={isOperator ? 'My Assigned Jobs' : 'Job Execution'}
         description={
           isOperator
-            ? 'Record start/end meter readings, area covered in acres, completion photos, and farmer confirmation.'
-            : 'Track active field work, meter readings, non-billable waiting time, and farmer confirmation before billing.'
+            ? 'Start assigned work, record meter readings and area in acres, upload a photo, and collect farmer confirmation.'
+            : 'Track assigned, active, awaiting-confirmation, and completed field jobs.'
         }
         actions={
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-48"
+            className="h-10 w-full sm:w-52"
             aria-label="Filter jobs by status"
           >
-            <option value="">All statuses</option>
+            <option value="">Filter by status…</option>
             {JOB_STATUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
@@ -50,46 +105,76 @@ export function JobsPage() {
         }
       />
 
+      {/* Quick Action Bucket Tabs */}
+      {!statusFilter && (
+        <div className="mb-5 overflow-x-auto pb-1">
+          <Tabs
+            variant="underline"
+            active={bucket}
+            onChange={setBucket}
+            items={[
+              { value: 'active', label: 'Active & Assigned', count: counts.active },
+              { value: 'today', label: 'Today', count: counts.today },
+              { value: 'upcoming', label: 'Not Started', count: counts.upcoming },
+              { value: 'all', label: 'All Jobs', count: counts.all },
+            ]}
+          />
+        </div>
+      )}
+
       {jobs.loading ? (
         <Card>
           <LoadingRows rows={4} />
         </Card>
       ) : jobs.error ? (
         <ErrorState error={jobs.error} onRetry={jobs.refetch} />
-      ) : !jobs.data?.length ? (
+      ) : !visibleJobs.length ? (
         <Card>
           <EmptyState
             icon={IconPlayCircle}
-            title="No jobs found"
-            description="Jobs appear here once an allocated booking is started from its detail page."
+            title="No jobs in this view"
+            description={
+              bucket === 'upcoming'
+                ? 'No unstarted assignments are waiting right now.'
+                : 'Jobs appear here once a manager allocates a booking.'
+            }
           />
         </Card>
       ) : (
-        /* Mobile-first card list that scales cleanly to desktop grid */
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {jobs.data.map((job) => (
+          {visibleJobs.map((job) => (
             <button
               key={job.id}
               type="button"
               onClick={() => navigate(`/jobs/${job.id}`)}
-              className="group flex cursor-pointer flex-col rounded-xl border border-border-subtle bg-surface p-5 text-left shadow-[var(--shadow-card)] transition-all hover:border-forest-600/45 hover:bg-forest-50/20"
+              className="interactive-card group flex cursor-pointer flex-col rounded-xl border border-border-subtle bg-surface p-5 text-left shadow-[var(--shadow-card)] hover:bg-forest-50/20"
             >
               <div className="flex w-full items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-mono text-xs font-semibold text-forest-800">
                     {job.booking_code}
                   </p>
-                  <h2 className="mt-0.5 truncate font-display text-base font-bold text-charcoal">
+                  <h2 className="mt-0.5 truncate font-display text-lg font-bold text-charcoal">
                     {job.farmer_name}
                   </h2>
-                  <p className="text-xs text-charcoal-muted">
-                    {job.service_name} · {job.field_name} ({job.village_name})
+                  <p className="text-sm text-charcoal-muted">
+                    {job.service_name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-charcoal-subtle">
+                    {job.field_name} · {job.village_name}
                   </p>
                 </div>
                 <StatusBadge status={job.status} />
               </div>
 
-              <div className="mt-4 grid w-full grid-cols-3 gap-2 rounded-lg border border-border-subtle/80 bg-canvas/70 p-3 text-xs">
+              {(job.scheduled_start_at || job.scheduled_end_at) && (
+                <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-charcoal-muted">
+                  <IconClock className="h-3.5 w-3.5 shrink-0 text-forest-700" />
+                  {formatTimeRange(job.scheduled_start_at, job.scheduled_end_at)}
+                </p>
+              )}
+
+              <div className="mt-3.5 grid w-full grid-cols-3 gap-2 rounded-lg border border-border-subtle/80 bg-canvas/70 p-3 text-xs">
                 <div>
                   <p className="text-[10px] text-charcoal-subtle uppercase">Machine</p>
                   <p className="mt-0.5 truncate font-semibold text-charcoal">
@@ -102,7 +187,7 @@ export function JobsPage() {
                     {job.end_meter_hours != null
                       ? formatHours(job.end_meter_hours)
                       : job.start_meter_hours != null
-                        ? `${formatHours(job.start_meter_hours)} → …`
+                        ? `${formatHours(job.start_meter_hours)}`
                         : '—'}
                   </p>
                 </div>
@@ -111,14 +196,20 @@ export function JobsPage() {
                   <p className="mt-0.5 font-semibold text-charcoal tabular-nums">
                     {job.actual_area_acres != null
                       ? formatAcres(job.actual_area_acres)
-                      : '—'}
+                      : job.field_area_acres != null
+                        ? `${formatAcres(job.field_area_acres)} est.`
+                        : '—'}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-3.5 flex w-full items-center justify-between gap-2 text-xs">
+              <div className="mt-4 flex w-full items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  {job.farmer_confirmed ? (
+                  {job.status === 'not_started' ? (
+                    <Badge tone="info" dot>
+                      Tap to start job
+                    </Badge>
+                  ) : job.farmer_confirmed ? (
                     <Badge tone="forest">
                       <IconCheckCircle className="h-3 w-3" />
                       Farmer confirmed
@@ -126,11 +217,11 @@ export function JobsPage() {
                   ) : (
                     <Badge tone="amber">Confirmation pending</Badge>
                   )}
-                  <span className="text-[11px] text-charcoal-subtle">
-                    Started {formatDateTime(job.started_at)}
-                  </span>
                 </div>
-                <IconChevronRight className="h-4 w-4 shrink-0 text-charcoal-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-forest-800" />
+                <span className="flex items-center gap-1 font-semibold text-forest-800">
+                  {job.status === 'not_started' ? 'Start' : 'Open'}
+                  <IconChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
               </div>
             </button>
           ))}

@@ -7,7 +7,6 @@ import {
   IconDashboard,
   IconPlayCircle,
   IconReceipt,
-  IconSprout,
   IconTag,
   IconTractor,
   IconUserCheck,
@@ -18,6 +17,7 @@ import { Tooltip } from '../ui/Tooltip'
 import { useAuth } from '../../context/AuthContext'
 import { ROLE_LABELS } from '../../constants/domain'
 import { cn } from '../../utils/cn'
+import brandLogo from '../../assets/logo.png'
 
 const NAV_GROUPS = [
   {
@@ -53,21 +53,26 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
   return (
     <div className="flex h-full flex-col bg-forest-900 text-white">
       {/* Brand identity header */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-100 ring-1 ring-amber-500/35">
-            <IconSprout className="h-5 w-5" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate font-display text-sm font-bold tracking-tight text-white">
-                Dharti Agri
-              </p>
-              <p className="truncate text-[11px] text-white/60">
-                Indore Rentals
-              </p>
-            </div>
+      <div
+        className={cn(
+          'flex h-16 shrink-0 items-center border-b border-white/10',
+          collapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3.5',
+        )}
+      >
+        <div
+          className={cn(
+            'flex items-center overflow-hidden rounded-xl bg-white shadow-xs',
+            collapsed ? 'h-10 w-10 p-1' : 'h-11 max-w-[176px] flex-1 px-2.5 py-1',
           )}
+        >
+          <img
+            src={brandLogo}
+            alt="Dharti Agri Rentals — Indore Operations Console"
+            className={cn(
+              'h-full w-full',
+              collapsed ? 'object-cover object-left' : 'object-contain',
+            )}
+          />
         </div>
 
         {onCloseMobile ? (

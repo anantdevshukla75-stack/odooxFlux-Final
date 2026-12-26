@@ -26,16 +26,3 @@ export function FormGrid({ cols = 2, children, className }) {
 
   return <div className={cn('grid gap-4', colClass, className)}>{children}</div>
 }
-
-export function FormActions({ children, className }) {
-  return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center justify-end gap-2.5 border-t border-border-subtle pt-4',
-        className,
-      )}
-    >
-      {children}
-    </div>
-  )
-}

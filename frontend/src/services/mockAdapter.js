@@ -380,8 +380,31 @@ function createSeedState() {
       created_at: '2026-12-18T05:30:00Z',
       updated_at: '2026-12-20T12:15:00Z',
     },
+    {
+      id: 'bkg-08',
+      booking_code: 'DHR-2026-0008',
+      farmer_id: 'far-01',
+      field_id: 'fld-02',
+      rental_service_id: 'srv-rotavator',
+      requested_by_user_id: 'user-mgr-01',
+      request_source: 'call',
+      crop: 'wheat',
+      requested_start_at: '2026-12-26T14:00:00+05:30',
+      requested_end_at: '2026-12-26T17:00:00+05:30',
+      requested_quantity: 2.0,
+      area_acres_snapshot: 2.0,
+      priority: 2,
+      queue_position: null,
+      group_name: null,
+      agreed_rate: 1000,
+      status: 'allocated',
+      notes: 'Afternoon rotavator slot near borewell shed.',
+      created_at: '2026-12-25T06:00:00Z',
+      updated_at: '2026-12-25T11:00:00Z',
+    },
   ]
 
+  // Seed a scheduled (not_started) job for Vikram Singh (op-01) so operator dashboard shows an upcoming task
   const assignments = [
     {
       id: 'asg-01',
@@ -446,6 +469,22 @@ function createSeedState() {
       notes: null,
       created_at: '2026-12-19T11:00:00Z',
       updated_at: '2026-12-20T12:15:00Z',
+    },
+    {
+      id: 'asg-05',
+      booking_id: 'bkg-08',
+      machine_id: 'mac-01',
+      operator_id: 'op-01',
+      start_at: '2026-12-26T14:00:00+05:30',
+      end_at: '2026-12-26T17:00:00+05:30',
+      buffer_before_minutes: 30,
+      buffer_after_minutes: 30,
+      origin_village_id: 'vil-01',
+      destination_village_id: 'vil-01',
+      status: 'scheduled',
+      notes: 'Check rotavator blade clearance before starting.',
+      created_at: '2026-12-25T11:00:00Z',
+      updated_at: '2026-12-25T11:00:00Z',
     },
   ]
 
@@ -603,7 +642,7 @@ function createSeedState() {
     payments,
     reminders,
     counters: {
-      booking: 7,
+      booking: 8,
       invoice: 3,
     },
   }
@@ -725,6 +764,9 @@ function enrichJob(job) {
   const operator = byId(db.operators, job.operator_id)
   const invoiceItem = db.invoice_items.find((it) => it.job_id === job.id)
   const invoice = invoiceItem ? byId(db.invoices, invoiceItem.invoice_id) : null
+  const assignment = db.assignments.find(
+    (a) => a.booking_id === job.booking_id && a.status !== 'cancelled',
+  )
   const rate = booking?.agreed_rate ?? service?.base_rate ?? 0
   const estimated_amount =
     job.billable_quantity !== null && job.billable_quantity !== undefined
@@ -733,6 +775,10 @@ function enrichJob(job) {
 
   return {
     ...job,
+    assignment_id: assignment?.id || null,
+    scheduled_start_at: assignment?.start_at || booking?.requested_start_at || null,
+    scheduled_end_at: assignment?.end_at || booking?.requested_end_at || null,
+    booking_instructions: booking?.notes || null,
     booking_code: booking?.booking_code || null,
     farmer_id: farmer?.id || null,
     farmer_name: farmer?.full_name || null,
@@ -1258,6 +1304,20 @@ export async function handleMockRequest({ method, path, params = {}, body, token
     if (params.status) rows = rows.filter((b) => b.status === params.status)
     if (params.service_id) rows = rows.filter((b) => b.rental_service_id === params.service_id)
     if (params.crop) rows = rows.filter((b) => b.crop?.toLowerCase().includes(String(params.crop).toLowerCase()))
+    if (params.from_date) {
+      const fromTs = new Date(`${params.from_date}T00:00:00+05:30`).getTime()
+      rows = rows.filter((b) => {
+        const ref = b.requested_start_at || b.created_at
+        return new Date(ref).getTime() >= fromTs
+      })
+    }
+    if (params.to_date) {
+      const toTs = new Date(`${params.to_date}T23:59:59+05:30`).getTime()
+      rows = rows.filter((b) => {
+        const ref = b.requested_start_at || b.created_at
+        return new Date(ref).getTime() <= toTs
+      })
+    }
     if (params.village_id) {
       rows = rows.filter((b) => {
         const fld = byId(db.fields, b.field_id)
@@ -1561,6 +1621,7 @@ export async function handleMockRequest({ method, path, params = {}, body, token
           status: 409,
           code: 'ALLOCATION_CONFLICT',
           message: conflicts[0].message,
+          raw: { detail: { code: 'ALLOCATION_CONFLICT', message: conflicts[0].message, conflicts } },
         })
       }
       asg.machine_id = body.machine_id || asg.machine_id
@@ -1614,7 +1675,34 @@ export async function handleMockRequest({ method, path, params = {}, body, token
 
   // ---------------- JOBS ----------------
   if (method === 'GET' && path === '/jobs') {
-    let rows = [...db.jobs]
+    // Synthesize not_started views for scheduled assignments that don't have a job record yet
+    const existingBookingIds = new Set(db.jobs.map((j) => j.booking_id))
+    const pendingJobs = db.assignments
+      .filter((a) => a.status === 'scheduled' && !existingBookingIds.has(a.booking_id))
+      .map((a) => ({
+        id: `pending-${a.id}`,
+        booking_id: a.booking_id,
+        machine_id: a.machine_id,
+        operator_id: a.operator_id,
+        started_at: null,
+        ended_at: null,
+        start_meter_hours: byId(db.machines, a.machine_id)?.current_meter_hours ?? null,
+        end_meter_hours: null,
+        actual_area_acres: null,
+        billable_quantity: null,
+        non_billable_minutes: 0,
+        completion_photo_key: null,
+        completion_photo_url: null,
+        operator_notes: null,
+        farmer_confirmed: false,
+        farmer_confirmed_at: null,
+        farmer_confirmation_method: null,
+        status: 'not_started',
+        created_at: a.created_at,
+        updated_at: a.updated_at,
+      }))
+
+    let rows = [...pendingJobs, ...db.jobs]
     if (user.role === 'operator' && user.operator_id) {
       rows = rows.filter((j) => j.operator_id === user.operator_id)
     }
@@ -1624,7 +1712,35 @@ export async function handleMockRequest({ method, path, params = {}, body, token
 
   const jobDetailMatch = path.match(/^\/jobs\/([^/]+)$/)
   if (jobDetailMatch && method === 'GET') {
-    const job = byId(db.jobs, jobDetailMatch[1])
+    const id = jobDetailMatch[1]
+    if (id.startsWith('pending-')) {
+      const asgId = id.replace('pending-', '')
+      const asg = byId(db.assignments, asgId)
+      if (!asg) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND', message: 'Assigned job not found.' })
+      return enrichJob({
+        id,
+        booking_id: asg.booking_id,
+        machine_id: asg.machine_id,
+        operator_id: asg.operator_id,
+        started_at: null,
+        ended_at: null,
+        start_meter_hours: byId(db.machines, asg.machine_id)?.current_meter_hours ?? null,
+        end_meter_hours: null,
+        actual_area_acres: null,
+        billable_quantity: null,
+        non_billable_minutes: 0,
+        completion_photo_key: null,
+        completion_photo_url: null,
+        operator_notes: null,
+        farmer_confirmed: false,
+        farmer_confirmed_at: null,
+        farmer_confirmation_method: null,
+        status: 'not_started',
+        created_at: asg.created_at,
+        updated_at: asg.updated_at,
+      })
+    }
+    const job = byId(db.jobs, id)
     if (!job) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND', message: 'Job not found.' })
     return enrichJob(job)
   }

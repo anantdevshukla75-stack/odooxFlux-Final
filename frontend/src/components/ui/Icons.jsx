@@ -22,15 +22,6 @@ function Svg({ className = 'h-5 w-5', children, ...props }) {
   )
 }
 
-export const IconSprout = (p) => (
-  <Svg {...p}>
-    <path d="M7 20h10" />
-    <path d="M10 20c5.5-2.5.8-6.4 3-10" />
-    <path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z" />
-    <path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z" />
-  </Svg>
-)
-
 export const IconDashboard = (p) => (
   <Svg {...p}>
     <rect width="7" height="9" x="3" y="3" rx="1.5" />
@@ -95,12 +86,6 @@ export const IconTractor = (p) => (
   </Svg>
 )
 
-export const IconWrench = (p) => (
-  <Svg {...p}>
-    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-  </Svg>
-)
-
 export const IconPlayCircle = (p) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="10" />
@@ -142,12 +127,6 @@ export const IconSearch = (p) => (
   <Svg {...p}>
     <circle cx="11" cy="11" r="8" />
     <path d="m21 21-4.3-4.3" />
-  </Svg>
-)
-
-export const IconCheck = (p) => (
-  <Svg {...p}>
-    <path d="M20 6 9 17l-5-5" />
   </Svg>
 )
 
@@ -291,12 +270,6 @@ export const IconRupee = (p) => (
   </Svg>
 )
 
-export const IconFilter = (p) => (
-  <Svg {...p}>
-    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-  </Svg>
-)
-
 export const IconEdit = (p) => (
   <Svg {...p}>
     <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -314,16 +287,6 @@ export const IconGauge = (p) => (
   <Svg {...p}>
     <path d="m12 14 4-4" />
     <path d="M3.34 19a10 10 0 1 1 17.32 0" />
-  </Svg>
-)
-
-export const IconFileText = (p) => (
-  <Svg {...p}>
-    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-    <path d="M10 9H8" />
-    <path d="M16 13H8" />
-    <path d="M16 17H8" />
   </Svg>
 )
 
@@ -347,5 +310,13 @@ export const IconLock = (p) => (
   <Svg {...p}>
     <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
     <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </Svg>
+)
+
+export const IconPrinter = (p) => (
+  <Svg {...p}>
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+    <rect x="6" y="14" width="12" height="8" rx="1" />
   </Svg>
 )

@@ -4,10 +4,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { canAccessPath, getDefaultRouteForRole } from '../../utils/roleRoutes'
 import { isValidPhone } from '../../utils/validation'
-import { isMockMode } from '../../services/apiClient'
 import { Button } from '../../components/ui/Button'
 import { FormField, Input } from '../../components/ui/Input'
-import { Badge } from '../../components/ui/Badge'
 import { PageLoader } from '../../components/common/StateViews'
 import {
   IconAlertCircle,
@@ -15,15 +13,8 @@ import {
   IconEyeOff,
   IconPhone,
   IconShield,
-  IconSprout,
 } from '../../components/ui/Icons'
-
-const DEMO_ACCOUNTS = [
-  { label: 'Owner / Admin', phone: '9826011001', role: 'Dashboard, pricing & full access' },
-  { label: 'Manager / Dispatcher', phone: '9826011002', role: 'Bookings, schedule & billing' },
-  { label: 'Operator', phone: '9826011003', role: 'Assigned jobs (mobile view)' },
-  { label: 'Mechanic / Storekeeper', phone: '9826011004', role: 'Fleet machine status' },
-]
+import brandLogo from '../../assets/logo.png'
 
 export function LoginPage() {
   const {
@@ -38,7 +29,6 @@ export function LoginPage() {
   const toast = useToast()
   const navigate = useNavigate()
   const location = useLocation()
-  const mockActive = isMockMode()
 
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -111,14 +101,6 @@ export function LoginPage() {
     }
   }
 
-  const fillDemo = (demoPhone) => {
-    setPhone(demoPhone)
-    setPassword('demo')
-    setFieldErrors({})
-    setError('')
-    clearSessionNotice()
-  }
-
   const noticeMessage =
     error ||
     (sessionExpired ? 'Your session expired. Please sign in again to continue.' : '') ||
@@ -132,16 +114,12 @@ export function LoginPage() {
         <div className="pointer-events-none absolute -right-24 -bottom-24 h-80 w-80 rounded-full bg-forest-700/30" />
         <div className="pointer-events-none absolute -top-20 -left-20 h-64 w-64 rounded-full bg-amber-500/10" />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-100 ring-1 ring-amber-500/35">
-            <IconSprout className="h-5.5 w-5.5" />
-          </div>
-          <div>
-            <p className="font-display text-base font-bold tracking-tight">
-              Dharti Agri Rentals
-            </p>
-            <p className="text-xs text-white/60">Indore Operations Console</p>
-          </div>
+        <div className="relative z-10 w-fit rounded-2xl bg-white px-5 py-3 shadow-md">
+          <img
+            src={brandLogo}
+            alt="Dharti Agri Rentals — Indore Operations Console"
+            className="h-20 w-auto object-contain"
+          />
         </div>
 
         <div className="relative z-10 max-w-md space-y-5">
@@ -180,26 +158,19 @@ export function LoginPage() {
       <div className="flex flex-col items-center justify-center px-4 py-10 sm:px-6 lg:col-span-7">
         <div className="w-full max-w-md">
           {/* Mobile brand header */}
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest-900 text-amber-100">
-              <IconSprout className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-display text-base font-bold text-charcoal">
-                Dharti Agri Rentals
-              </p>
-              <p className="text-xs text-charcoal-subtle">Indore Operations Console</p>
-            </div>
+          <div className="mb-6 flex justify-center lg:hidden">
+            <img
+              src={brandLogo}
+              alt="Dharti Agri Rentals — Indore Operations Console"
+              className="h-20 w-auto object-contain mix-blend-multiply"
+            />
           </div>
 
           <div className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-[var(--shadow-card)] sm:p-8">
             <div className="mb-6">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-bold text-charcoal">
-                  Sign in to operations
-                </h2>
-                {mockActive && <Badge tone="amber">Demo Mode</Badge>}
-              </div>
+              <h2 className="font-display text-xl font-bold text-charcoal">
+                Sign in to operations
+              </h2>
               <p className="mt-1 text-sm text-charcoal-muted">
                 Use your staff phone number and password to continue.
               </p>
@@ -286,36 +257,6 @@ export function LoginPage() {
                 {submitting ? 'Signing in…' : 'Sign in'}
               </Button>
             </form>
-
-            {mockActive && (
-              <div className="mt-6 rounded-xl border border-amber-100 bg-amber-50/70 p-4">
-                <p className="text-[11px] font-semibold tracking-wide text-amber-700 uppercase">
-                  Mock API Demo Accounts (password: demo)
-                </p>
-                <p className="mt-0.5 text-xs text-charcoal-muted">
-                  Click a role to prefill credentials. Shown only while{' '}
-                  <code className="font-mono text-[11px]">VITE_USE_MOCK_API=true</code>.
-                </p>
-                <div className="mt-3 space-y-1.5">
-                  {DEMO_ACCOUNTS.map((acct) => (
-                    <button
-                      key={acct.phone}
-                      type="button"
-                      onClick={() => fillDemo(acct.phone)}
-                      className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-amber-100 bg-surface px-3 py-2 text-left transition-colors hover:border-amber-500/50 hover:bg-amber-50"
-                    >
-                      <div>
-                        <p className="text-xs font-semibold text-charcoal">{acct.label}</p>
-                        <p className="text-[11px] text-charcoal-subtle">{acct.role}</p>
-                      </div>
-                      <span className="font-mono text-xs font-medium text-forest-800">
-                        {acct.phone}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           <p className="mt-4 text-center text-xs text-charcoal-subtle">

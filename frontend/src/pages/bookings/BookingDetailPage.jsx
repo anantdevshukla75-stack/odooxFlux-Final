@@ -4,25 +4,30 @@ import { bookingApi } from '../../services/bookingApi'
 import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
-import { REQUEST_SOURCE_LABELS } from '../../constants/domain'
+import { CROP_SUGGESTIONS, REQUEST_SOURCE_LABELS } from '../../constants/domain'
 import {
   formatAcres,
   formatDateTime,
   formatINR,
   formatTimeRange,
+  fromISTDateTimeLocal,
+  toISTDateTimeLocal,
 } from '../../utils/format'
+import { isPositiveNumber, validateDateRange } from '../../utils/validation'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { StatusBadge } from '../../components/ui/Badge'
-import { FormField, Input } from '../../components/ui/Input'
+import { DateTimeInput, FormField, Input, Select, Textarea } from '../../components/ui/Input'
+import { FormGrid } from '../../components/ui/FormLayout'
 import { Modal } from '../../components/ui/Modal'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { ErrorState, PageLoader } from '../../components/common/StateViews'
 import {
   IconCalendar,
   IconCheckCircle,
+  IconEdit,
   IconPlayCircle,
   IconReceipt,
   IconTractor,
@@ -50,7 +55,9 @@ export function BookingDetailPage() {
   const detail = useAsync(() => bookingApi.getBooking(bookingId), [bookingId])
 
   const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [agreedRate, setAgreedRate] = useState('')
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editForm, setEditForm] = useState({})
+  const [editError, setEditError] = useState('')
   const [cancelAction, setCancelAction] = useState(null) // 'cancel' | 'reject' | 'cancel_assignment'
   const [actionLoading, setActionLoading] = useState(false)
 
@@ -58,7 +65,13 @@ export function BookingDetailPage() {
   if (detail.error) {
     return (
       <PageTransition>
-        <PageHeader title="Booking Detail" backTo="/bookings" backLabel="Back to Queue" />
+        <PageHeader
+          title="Booking Detail"
+          breadcrumbs={[
+            { label: 'Bookings', to: '/bookings' },
+            { label: 'Details' },
+          ]}
+        />
         <ErrorState error={detail.error} onRetry={detail.refetch} />
       </PageTransition>
     )
@@ -67,15 +80,60 @@ export function BookingDetailPage() {
   const b = detail.data
   const activeStep = stepIndex(b.status)
   const isTerminal = ['cancelled', 'rejected'].includes(b.status)
+  const canEdit = !['completed', 'cancelled', 'rejected'].includes(b.status)
 
-  const handleConfirmBooking = async (e) => {
+  const openEditModal = () => {
+    setEditForm({
+      crop: b.crop || 'other',
+      requested_quantity: b.requested_quantity ?? '',
+      requested_start: toISTDateTimeLocal(b.requested_start_at),
+      requested_end: toISTDateTimeLocal(b.requested_end_at),
+      notes: b.notes || '',
+    })
+    setEditError('')
+    setShowEditModal(true)
+  }
+
+  const handleSaveEdit = async (e) => {
     e.preventDefault()
+    const startIso = fromISTDateTimeLocal(editForm.requested_start)
+    const endIso = fromISTDateTimeLocal(editForm.requested_end)
+    const dateErr = validateDateRange(startIso, endIso)
+    if (dateErr) {
+      setEditError(dateErr)
+      return
+    }
+    if (editForm.requested_quantity !== '' && !isPositiveNumber(editForm.requested_quantity)) {
+      setEditError('Requested quantity must be greater than zero.')
+      return
+    }
+    setEditError('')
     setActionLoading(true)
     try {
-      await bookingApi.confirmBooking(b.id, {
-        agreed_rate: agreedRate ? Number(agreedRate) : undefined,
+      await bookingApi.updateBooking(b.id, {
+        crop: editForm.crop,
+        requested_quantity: editForm.requested_quantity
+          ? Number(editForm.requested_quantity)
+          : undefined,
+        requested_start_at: startIso,
+        requested_end_at: endIso,
+        notes: editForm.notes.trim() || null,
       })
-      toast.success('Booking confirmed and rate snapshotted.')
+      toast.success('Booking details updated.')
+      setShowEditModal(false)
+      detail.refetch()
+    } catch (err) {
+      setEditError(err.message)
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleConfirmBooking = async () => {
+    setActionLoading(true)
+    try {
+      await bookingApi.confirmBooking(b.id, {})
+      toast.success('Booking confirmed at the current service rate.')
       setShowConfirmModal(false)
       detail.refetch()
     } catch (err) {
@@ -126,20 +184,23 @@ export function BookingDetailPage() {
       <PageHeader
         title={b.booking_code}
         description={`${b.farmer_name} · ${b.service_name} · Created ${formatDateTime(b.created_at)}`}
-        backTo="/bookings"
-        backLabel="Back to Booking Queue"
+        breadcrumbs={[
+          { label: 'Bookings', to: '/bookings' },
+          { label: b.booking_code },
+        ]}
         badge={<StatusBadge status={b.status} />}
         actions={
           <>
+            {canEdit && (
+              <Button variant="outline" size="sm" onClick={openEditModal}>
+                <IconEdit className="h-3.5 w-3.5" />
+                Edit Details
+              </Button>
+            )}
+
             {['requested', 'queued'].includes(b.status) && (
               <>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setAgreedRate(String(b.agreed_rate ?? b.base_rate ?? ''))
-                    setShowConfirmModal(true)
-                  }}
-                >
+                <Button size="sm" onClick={() => setShowConfirmModal(true)}>
                   <IconCheckCircle className="h-4 w-4" />
                   Confirm Booking
                 </Button>
@@ -155,7 +216,10 @@ export function BookingDetailPage() {
 
             {['queued', 'confirmed'].includes(b.status) && (
               <Link to={`/schedule?booking_id=${b.id}`}>
-                <Button variant={b.status === 'confirmed' ? 'primary' : 'outline'} size="sm">
+                <Button
+                  variant={b.status === 'confirmed' ? 'primary' : 'outline'}
+                  size="sm"
+                >
                   <IconCalendar className="h-4 w-4" />
                   Allocate on Schedule
                 </Button>
@@ -187,7 +251,7 @@ export function BookingDetailPage() {
               </Link>
             )}
 
-            {!['completed', 'cancelled', 'rejected'].includes(b.status) && (
+            {canEdit && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -209,7 +273,10 @@ export function BookingDetailPage() {
               const done = idx < activeStep
               const current = idx === activeStep
               return (
-                <li key={step.key} className="flex flex-1 min-w-[100px] items-center gap-2.5">
+                <li
+                  key={step.key}
+                  className="flex min-w-[100px] flex-1 items-center gap-2.5"
+                >
                   <span
                     className={
                       done
@@ -240,7 +307,7 @@ export function BookingDetailPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
           <Card>
-            <CardHeader title="Request Details" />
+            <CardHeader title="Booking Information" />
             <CardBody>
               <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
                 <div>
@@ -264,15 +331,15 @@ export function BookingDetailPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-charcoal-subtle">Service</dt>
+                  <dt className="text-xs text-charcoal-subtle">Rental Service</dt>
                   <dd className="mt-0.5 font-semibold text-charcoal">{b.service_name}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-charcoal-subtle">Rate Snapshot</dt>
+                  <dt className="text-xs text-charcoal-subtle">Service Rate</dt>
                   <dd className="mt-0.5 font-semibold text-charcoal tabular-nums">
                     {b.agreed_rate
-                      ? `${formatINR(b.agreed_rate)} / ${b.billing_unit} (agreed)`
-                      : `${formatINR(b.base_rate)} / ${b.billing_unit} (base — pending confirmation)`}
+                      ? `${formatINR(b.agreed_rate)} / ${b.billing_unit} (snapshotted)`
+                      : `${formatINR(b.base_rate)} / ${b.billing_unit} (base rate)`}
                   </dd>
                 </div>
                 <div>
@@ -280,7 +347,7 @@ export function BookingDetailPage() {
                   <dd className="mt-0.5 capitalize text-charcoal">{b.crop}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-charcoal-subtle">Source</dt>
+                  <dt className="text-xs text-charcoal-subtle">Request Source</dt>
                   <dd className="mt-0.5 text-charcoal">
                     {REQUEST_SOURCE_LABELS[b.request_source] || b.request_source}
                   </dd>
@@ -291,15 +358,9 @@ export function BookingDetailPage() {
                     {formatTimeRange(b.requested_start_at, b.requested_end_at)}
                   </dd>
                 </div>
-                {b.group_name && (
-                  <div>
-                    <dt className="text-xs text-charcoal-subtle">Farmer Group</dt>
-                    <dd className="mt-0.5 font-medium text-amber-700">{b.group_name}</dd>
-                  </div>
-                )}
                 {b.notes && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs text-charcoal-subtle">Notes / Audit History</dt>
+                    <dt className="text-xs text-charcoal-subtle">Notes / Activity Log</dt>
                     <dd className="mt-1 whitespace-pre-line rounded-lg border border-border-subtle bg-canvas/60 p-3 text-xs leading-relaxed text-charcoal-muted">
                       {b.notes}
                     </dd>
@@ -308,25 +369,47 @@ export function BookingDetailPage() {
               </dl>
             </CardBody>
           </Card>
+
+          {Array.isArray(b.history) && b.history.length > 0 && (
+            <Card>
+              <CardHeader title="Activity History" />
+              <ul className="divide-y divide-border-subtle/70">
+                {b.history.map((evt, idx) => (
+                  <li key={evt.id || idx} className="px-5 py-3 text-xs">
+                    <p className="font-semibold text-charcoal">{evt.action}</p>
+                    <p className="mt-0.5 text-charcoal-subtle">
+                      {evt.reason ? `${evt.reason} · ` : ''}
+                      {formatDateTime(evt.created_at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-6 lg:col-span-4">
           <Card>
             <CardHeader title="Queue Position" />
-            <CardBody>
+            <CardBody className="space-y-2.5">
               {b.queue_position ? (
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 font-display text-xl font-bold text-amber-700 ring-1 ring-amber-100 tabular-nums">
                     #{b.queue_position}
                   </div>
                   <p className="text-xs leading-relaxed text-charcoal-muted">
-                    Ordered FIFO by creation time. Visible queue priority ensures fair dispatch.
+                    Backend FIFO order by creation time. Frontend never alters queue priority.
                   </p>
                 </div>
               ) : (
                 <p className="text-xs text-charcoal-subtle">
                   Not currently in the waiting queue ({b.status.replace(/_/g, ' ')}).
                 </p>
+              )}
+              {b.priority_override_reason && (
+                <div className="rounded-lg border border-amber-100 bg-amber-50/70 p-2.5 text-xs text-amber-700">
+                  <strong>Priority override reason:</strong> {b.priority_override_reason}
+                </div>
               )}
             </CardBody>
           </Card>
@@ -394,44 +477,105 @@ export function BookingDetailPage() {
         </div>
       </div>
 
-      {/* Confirm Booking Modal */}
-      <Modal
+      {/* Confirm Booking Dialog */}
+      <ConfirmDialog
         open={showConfirmModal}
         onClose={() => setShowConfirmModal(false)}
-        title="Confirm Booking & Snapshot Rate"
-        description="Lock the agreed tariff rate for this booking. Group discounts can be recorded here without affecting historical invoices."
-        size="sm"
+        onConfirm={handleConfirmBooking}
+        loading={actionLoading}
+        variant="primary"
+        title="Confirm Booking?"
+        description={`Confirming ${b.booking_code} locks the current service rate (${formatINR(b.base_rate)}/${b.billing_unit}) on the booking for future billing.`}
+        confirmLabel="Confirm Booking"
+      />
+
+      {/* Edit Booking Details Modal */}
+      <Modal
+        open={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        title="Edit Booking Details"
+        description="Update requested window, crop, quantity, or staff notes."
         footer={
           <>
-            <Button variant="outline" size="sm" onClick={() => setShowConfirmModal(false)}>
+            <Button variant="outline" size="sm" onClick={() => setShowEditModal(false)}>
               Cancel
             </Button>
             <Button
               size="sm"
               type="submit"
-              form="confirm-booking-form"
+              form="edit-booking-form"
               loading={actionLoading}
             >
-              Confirm Booking
+              Save Changes
             </Button>
           </>
         }
       >
-        <form id="confirm-booking-form" onSubmit={handleConfirmBooking} className="space-y-3">
-          <FormField
-            label={`Agreed rate (INR / ${b.billing_unit})`}
-            htmlFor="agreed-rate"
-            hint={`Standard catalogue rate: ${formatINR(b.base_rate)}/${b.billing_unit}`}
-          >
-            <Input
-              id="agreed-rate"
-              type="number"
-              min="1"
-              step="1"
-              value={agreedRate}
-              onChange={(e) => setAgreedRate(e.target.value)}
-              prefix="₹"
-              suffix={`/ ${b.billing_unit}`}
+        <form id="edit-booking-form" onSubmit={handleSaveEdit} className="space-y-4">
+          {editError && (
+            <p className="rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger">
+              {editError}
+            </p>
+          )}
+          <FormGrid>
+            <FormField label="Crop" htmlFor="eb-crop">
+              <Select
+                id="eb-crop"
+                value={editForm.crop || 'other'}
+                onChange={(e) => setEditForm({ ...editForm, crop: e.target.value })}
+              >
+                {CROP_SUGGESTIONS.map((c) => (
+                  <option key={c} value={c} className="capitalize">
+                    {c.charAt(0).toUpperCase() + c.slice(1)}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            <FormField
+              label={`Requested quantity (${b.billing_unit})`}
+              htmlFor="eb-qty"
+            >
+              <Input
+                id="eb-qty"
+                type="number"
+                step="0.25"
+                min="0.25"
+                value={editForm.requested_quantity ?? ''}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, requested_quantity: e.target.value })
+                }
+                suffix={b.billing_unit}
+              />
+            </FormField>
+          </FormGrid>
+
+          <FormGrid>
+            <FormField label="Requested start" htmlFor="eb-start">
+              <DateTimeInput
+                id="eb-start"
+                value={editForm.requested_start || ''}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, requested_start: e.target.value })
+                }
+              />
+            </FormField>
+            <FormField label="Requested end" htmlFor="eb-end">
+              <DateTimeInput
+                id="eb-end"
+                value={editForm.requested_end || ''}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, requested_end: e.target.value })
+                }
+              />
+            </FormField>
+          </FormGrid>
+
+          <FormField label="Notes" htmlFor="eb-notes">
+            <Textarea
+              id="eb-notes"
+              rows={3}
+              value={editForm.notes || ''}
+              onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
             />
           </FormField>
         </form>

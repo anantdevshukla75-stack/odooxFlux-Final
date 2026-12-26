@@ -15,12 +15,6 @@ export function isPositiveNumber(value) {
   return Number.isFinite(num) && num > 0
 }
 
-export function isNonNegativeNumber(value) {
-  if (value === '' || value === null || value === undefined) return false
-  const num = Number(value)
-  return Number.isFinite(num) && num >= 0
-}
-
 export function validateDateRange(startValue, endValue) {
   if (!startValue || !endValue) return null
   const start = new Date(startValue)

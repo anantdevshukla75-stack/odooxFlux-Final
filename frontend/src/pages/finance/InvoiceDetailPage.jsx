@@ -20,7 +20,7 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
-import { FormField, Input, Select, Textarea } from '../../components/ui/Input'
+import { DateTimeInput, FormField, Input, Select, Textarea } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
@@ -29,6 +29,7 @@ import {
   IconCheckCircle,
   IconCopy,
   IconInfo,
+  IconPrinter,
   IconRupee,
 } from '../../components/ui/Icons'
 
@@ -58,14 +59,21 @@ export function InvoiceDetailPage() {
   if (detail.error) {
     return (
       <PageTransition>
-        <PageHeader title="Invoice Detail" backTo="/invoices" backLabel="Back to Invoices" />
+        <PageHeader
+          title="Invoice Detail"
+          breadcrumbs={[
+            { label: 'Invoices & Payments', to: '/invoices' },
+            { label: 'Details' },
+          ]}
+        />
         <ErrorState error={detail.error} onRetry={detail.refetch} />
       </PageTransition>
     )
   }
 
   const inv = detail.data
-  const canPay = !['draft', 'void', 'paid'].includes(inv.status) && Number(inv.balance_due) > 0
+  const canPay =
+    !['draft', 'void', 'paid'].includes(inv.status) && Number(inv.balance_due) > 0
   const hindiMessage = buildHindiReminderText(inv)
 
   const handleIssue = async () => {
@@ -103,14 +111,15 @@ export function InvoiceDetailPage() {
     setPayError('')
     setActionLoading(true)
     try {
-      const updated = await invoiceApi.recordPayment(inv.id, {
+      await invoiceApi.recordPayment(inv.id, {
         amount: Number(payForm.amount),
         method: payForm.method,
         reference_number: payForm.reference_number.trim() || null,
         paid_at: fromISTDateTimeLocal(payForm.paid_at) || new Date().toISOString(),
         notes: payForm.notes.trim() || null,
       })
-      detail.setData(updated)
+      // Refresh authoritative invoice state from backend after payment
+      await detail.refetch()
       setShowPaymentModal(false)
       toast.success(`Payment of ${formatINR(payForm.amount)} recorded.`)
     } catch (err) {
@@ -124,7 +133,7 @@ export function InvoiceDetailPage() {
     try {
       await navigator.clipboard.writeText(hindiMessage)
     } catch {
-      // Fallback ignored; still log copy action
+      // Clipboard may be blocked in non-HTTPS contexts; still log copy intent
     }
     try {
       const updated = await invoiceApi.logReminder(inv.id, {
@@ -143,34 +152,59 @@ export function InvoiceDetailPage() {
 
   return (
     <PageTransition>
-      <PageHeader
-        title={inv.invoice_number}
-        description={`${inv.farmer_name} · ${inv.village_name || 'Indore'} · Issued ${formatDate(inv.issued_at)}`}
-        backTo="/invoices"
-        backLabel="Back to Invoices"
-        badge={<StatusBadge status={inv.status} />}
-        actions={
-          <>
-            {inv.status === 'draft' && (
-              <Button size="sm" onClick={() => setShowIssueConfirm(true)}>
-                <IconCheckCircle className="h-4 w-4" />
-                Issue Invoice
+      <div className="no-print">
+        <PageHeader
+          title={inv.invoice_number}
+          description={`${inv.farmer_name} · ${inv.village_name || 'Indore'} · Issued ${formatDate(inv.issued_at)}`}
+          breadcrumbs={[
+            { label: 'Invoices & Payments', to: '/invoices' },
+            { label: inv.invoice_number },
+          ]}
+          badge={<StatusBadge status={inv.status} />}
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={() => window.print()}>
+                <IconPrinter className="h-4 w-4" />
+                Print
               </Button>
-            )}
-            {canPay && (
-              <Button size="sm" onClick={openPaymentModal}>
-                <IconRupee className="h-4 w-4" />
-                Record Payment
-              </Button>
-            )}
-          </>
-        }
-      />
+              {inv.status === 'draft' && (
+                <Button size="sm" onClick={() => setShowIssueConfirm(true)}>
+                  <IconCheckCircle className="h-4 w-4" />
+                  Issue Invoice
+                </Button>
+              )}
+              {canPay && (
+                <Button size="sm" onClick={openPaymentModal}>
+                  <IconRupee className="h-4 w-4" />
+                  Record Payment
+                </Button>
+              )}
+            </>
+          }
+        />
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Itemized Invoice Paper */}
+        {/* Printable Itemized Invoice */}
         <div className="space-y-6 lg:col-span-8">
-          <Card>
+          <Card className="print-surface">
+            {/* Printable Header */}
+            <div className="hidden border-b border-border-subtle px-6 py-5 print:flex print:items-start print:justify-between">
+              <div>
+                <h1 className="font-display text-xl font-bold text-charcoal">
+                  Dharti Agri Rentals
+                </h1>
+                <p className="text-xs text-charcoal-subtle">
+                  Agricultural Equipment Hire · Indore, Madhya Pradesh
+                </p>
+              </div>
+              <div className="text-right text-xs">
+                <p className="font-mono font-bold text-charcoal">{inv.invoice_number}</p>
+                <p className="text-charcoal-subtle">Issued: {formatDate(inv.issued_at)}</p>
+                <p className="text-charcoal-subtle">Due: {formatDate(inv.due_at)}</p>
+              </div>
+            </div>
+
             <CardHeader
               title="Itemized Rental Bill"
               description="No GST — agricultural machinery hire (MVP business rule)"
@@ -178,7 +212,7 @@ export function InvoiceDetailPage() {
                 inv.booking_code && (
                   <Link
                     to={`/bookings/${inv.booking_id}`}
-                    className="font-mono text-xs font-medium text-forest-800 hover:underline"
+                    className="no-print font-mono text-xs font-medium text-forest-800 hover:underline"
                   >
                     {inv.booking_code}
                   </Link>
@@ -197,7 +231,17 @@ export function InvoiceDetailPage() {
               <tbody>
                 {(inv.items || []).map((item) => (
                   <Tr key={item.id}>
-                    <Td className="font-medium text-charcoal">{item.description}</Td>
+                    <Td className="font-medium text-charcoal">
+                      <p>{item.description}</p>
+                      {item.job_id && (
+                        <Link
+                          to={`/jobs/${item.job_id}`}
+                          className="no-print mt-0.5 inline-block text-[11px] text-forest-700 hover:underline"
+                        >
+                          View job record
+                        </Link>
+                      )}
+                    </Td>
                     <Td align="right" className="tabular-nums text-charcoal-muted">
                       {item.quantity} {item.unit}(s)
                     </Td>
@@ -216,13 +260,23 @@ export function InvoiceDetailPage() {
               <dl className="ml-auto max-w-xs space-y-2 text-sm">
                 <div className="flex justify-between text-charcoal-muted">
                   <dt>Subtotal</dt>
-                  <dd className="tabular-nums">{formatINR(inv.subtotal, { exact: true })}</dd>
+                  <dd className="tabular-nums">
+                    {formatINR(inv.subtotal, { exact: true })}
+                  </dd>
                 </div>
                 {Number(inv.discount_amount) > 0 && (
                   <div className="flex justify-between text-forest-700">
                     <dt>Discount</dt>
                     <dd className="tabular-nums">
                       − {formatINR(inv.discount_amount, { exact: true })}
+                    </dd>
+                  </div>
+                )}
+                {Number(inv.adjustment_amount) !== 0 && (
+                  <div className="flex justify-between text-charcoal-muted">
+                    <dt>Adjustment</dt>
+                    <dd className="tabular-nums">
+                      {formatINR(inv.adjustment_amount, { exact: true })}
                     </dd>
                   </div>
                 )}
@@ -264,7 +318,7 @@ export function InvoiceDetailPage() {
           </Card>
 
           {/* Payment History */}
-          <Card>
+          <Card className="print-surface">
             <CardHeader
               title="Payment History"
               description="Append-only manual records. Balances are recomputed on the backend."
@@ -279,7 +333,7 @@ export function InvoiceDetailPage() {
               <TableContainer>
                 <TableHead>
                   <tr>
-                    <Th>Date &amp; Time</Th>
+                    <Th>Date &amp; Time (IST)</Th>
                     <Th>Method</Th>
                     <Th>Reference</Th>
                     <Th>Notes</Th>
@@ -310,9 +364,9 @@ export function InvoiceDetailPage() {
           </Card>
         </div>
 
-        {/* Right: Farmer Info & Honest Hindi Reminder Copy Workflow */}
+        {/* Right: Farmer Info & Copy-only Hindi Reminder */}
         <div className="space-y-6 lg:col-span-4">
-          <Card className="p-5">
+          <Card className="print-surface p-5">
             <h3 className="text-sm font-semibold text-charcoal">Farmer Details</h3>
             <dl className="mt-3 space-y-2 text-xs">
               <div className="flex justify-between">
@@ -335,13 +389,17 @@ export function InvoiceDetailPage() {
                 <dd className="text-charcoal">{inv.village_name || '—'}</dd>
               </div>
               <div className="flex justify-between">
+                <dt className="text-charcoal-subtle">Issued Date</dt>
+                <dd className="font-medium text-charcoal">{formatDate(inv.issued_at)}</dd>
+              </div>
+              <div className="flex justify-between">
                 <dt className="text-charcoal-subtle">Due Date</dt>
                 <dd className="font-medium text-charcoal">{formatDate(inv.due_at)}</dd>
               </div>
             </dl>
           </Card>
 
-          <Card>
+          <Card className="no-print">
             <CardHeader
               title="Hindi Payment Reminder"
               description="Copy message to share manually"
@@ -354,8 +412,8 @@ export function InvoiceDetailPage() {
               <div className="flex items-start gap-2 rounded-lg border border-amber-100 bg-amber-50/70 p-2.5 text-[11px] text-amber-700">
                 <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  WhatsApp/SMS delivery is <strong>not integrated</strong>. Copying this message
-                  does not mark it as delivered.
+                  WhatsApp/SMS delivery is <strong>not integrated</strong>. Copying this
+                  message does not mark it as delivered.
                 </span>
               </div>
               <Button variant="outline" size="sm" className="w-full" onClick={handleCopyHindi}>
@@ -414,7 +472,12 @@ export function InvoiceDetailPage() {
         }
       >
         <form id="record-payment-form" onSubmit={handleRecordPayment} className="space-y-4">
-          <FormField label="Amount received (INR)" htmlFor="pay-amount" required error={payError}>
+          <FormField
+            label="Amount received (INR)"
+            htmlFor="pay-amount"
+            required
+            error={payError}
+          >
             <Input
               id="pay-amount"
               type="number"
@@ -456,10 +519,9 @@ export function InvoiceDetailPage() {
             </FormField>
           )}
 
-          <FormField label="Paid at (IST)" htmlFor="pay-at">
-            <Input
+          <FormField label="Payment date & time" htmlFor="pay-at">
+            <DateTimeInput
               id="pay-at"
-              type="datetime-local"
               value={payForm.paid_at}
               onChange={(e) => setPayForm({ ...payForm, paid_at: e.target.value })}
             />
