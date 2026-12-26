@@ -141,7 +141,11 @@ export const axiosClient = axios.create({
 
 axiosClient.interceptors.request.use((config) => {
   const nextConfig = config
-  const useAuth = nextConfig.auth !== false
+  // NOTE: our auth flag travels as `skipAuth` because `auth` is a RESERVED
+  // axios option (HTTP Basic credentials). Passing auth:true into axios made
+  // it overwrite the Bearer header with "Basic Og==" (empty user:pass).
+  const useAuth = nextConfig.skipAuth !== true
+  delete nextConfig.skipAuth
   nextConfig.headers = nextConfig.headers || {}
 
   if (nextConfig.data instanceof FormData) {
@@ -190,7 +194,7 @@ axiosClient.interceptors.response.use(
       typeof data === 'string' && data.trim() ? { detail: data } : data || null
     const apiErr = normalizeErrorPayload(status, payload)
 
-    if (status === 401 && error.config?.auth !== false && unauthorizedHandler) {
+    if (status === 401 && error.config?.skipAuth !== true && unauthorizedHandler) {
       unauthorizedHandler()
     }
 
@@ -236,12 +240,15 @@ export async function apiRequest(
     }
   }
 
+  // `auth` is OUR custom flag (skip bearer for login). It is forwarded to
+  // axios as `skipAuth` - never as `auth`, which axios would convert into
+  // HTTP Basic credentials and overwrite the Bearer header.
   return axiosClient.request({
     url: cleanPath,
     method,
     params,
     data: body,
-    auth,
+    skipAuth: auth === false,
     signal,
     headers: isFormData ? { 'Content-Type': undefined } : undefined,
   })
