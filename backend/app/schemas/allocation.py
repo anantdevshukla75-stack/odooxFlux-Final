@@ -1,0 +1,68 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+AssignmentStatus = Literal["scheduled", "started", "completed", "cancelled"]
+
+
+class AllocationRequest(BaseModel):
+    machine_id: uuid.UUID
+    operator_id: uuid.UUID
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    buffer_before_minutes: int = Field(default=0, ge=0, le=240)
+    buffer_after_minutes: int = Field(default=0, ge=0, le=240)
+
+
+class RescheduleRequest(BaseModel):
+    """Buffers are explicit (no defaults) so a reschedule never silently
+    drops travel time."""
+
+    start_at: AwareDatetime
+    end_at: AwareDatetime
+    buffer_before_minutes: int = Field(ge=0, le=240)
+    buffer_after_minutes: int = Field(ge=0, le=240)
+
+
+class AssignmentCancel(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class AssignmentRead(BaseModel):
+    id: uuid.UUID
+    booking_id: uuid.UUID
+    machine_id: uuid.UUID
+    operator_id: uuid.UUID
+    start_at: datetime
+    end_at: datetime
+    buffer_before_minutes: int
+    buffer_after_minutes: int
+    origin_village_id: uuid.UUID | None
+    destination_village_id: uuid.UUID | None
+    status: AssignmentStatus
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MachineSlot(BaseModel):
+    machine_id: uuid.UUID
+    name: str
+    asset_code: str
+    available: bool
+    reason: str | None
+
+
+class OperatorSlot(BaseModel):
+    operator_id: uuid.UUID
+    full_name: str
+    available: bool
+    reason: str | None
+
+
+class AvailabilityResponse(BaseModel):
+    machines: list[MachineSlot]
+    operators: list[OperatorSlot]

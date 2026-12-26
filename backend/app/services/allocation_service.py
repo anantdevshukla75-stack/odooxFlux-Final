@@ -1,0 +1,458 @@
+"""Allocation business logic - PLAN.md 9.2 allocation service.
+
+OD-05 decision: transaction with row-level locks on the machine and operator
+rows (PLAN.md 4.3 option 2). Every allocation path (allocate/reschedule/cancel)
+locks machine first, then operator, so concurrent requests for the same
+resources serialize on the row locks and can never double-book. Overlap
+checks include travel buffers on BOTH assignments.
+"""
+
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import status
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
+
+from app.core.errors import ApiError
+from app.models.assignment import MachineAssignment
+from app.models.booking import Booking
+from app.models.field import FarmerField
+from app.models.fleet import Machine, Operator
+from app.models.user import User
+from app.schemas.allocation import (
+    AllocationRequest,
+    AvailabilityResponse,
+    MachineSlot,
+    OperatorSlot,
+    RescheduleRequest,
+)
+from app.services.booking_service import log_audit
+
+ACTIVE_ASSIGNMENT_STATUSES = ("scheduled", "started")
+MACHINE_OPERATIONAL = ("available", "reserved", "in_use")
+OPERATOR_OPERATIONAL = ("available", "assigned")
+
+
+def get_assignment_or_404(
+    session: Session, assignment_id: uuid.UUID
+) -> MachineAssignment:
+    assignment = session.get(MachineAssignment, assignment_id)
+    if assignment is None:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="ASSIGNMENT_NOT_FOUND",
+            message=f"Assignment {assignment_id} does not exist.",
+        )
+    return assignment
+
+
+def _conflict_error() -> ApiError:
+    return ApiError(
+        status_code=status.HTTP_409_CONFLICT,
+        code="ALLOCATION_CONFLICT",
+        message="The selected machine or operator is unavailable for this time window.",
+    )
+
+
+def _lock_machine(session: Session, machine_id: uuid.UUID) -> Machine:
+    machine = session.exec(
+        select(Machine).where(Machine.id == machine_id).with_for_update()
+    ).first()
+    if machine is None:
+        raise ApiError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="MACHINE_NOT_FOUND",
+            message=f"Machine {machine_id} does not exist.",
+        )
+    return machine
+
+
+def _lock_operator(session: Session, operator_id: uuid.UUID) -> Operator:
+    operator = session.exec(
+        select(Operator).where(Operator.id == operator_id).with_for_update()
+    ).first()
+    if operator is None:
+        raise ApiError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="OPERATOR_NOT_FOUND",
+            message=f"Operator {operator_id} does not exist.",
+        )
+    return operator
+
+
+def _overlaps(
+    a: MachineAssignment, start_at, end_at, buf_before: int, buf_after: int
+) -> bool:
+    """Inclusive-exclusive interval overlap with buffers applied on BOTH sides."""
+    a_lo = a.start_at - timedelta(minutes=a.buffer_before_minutes)
+    a_hi = a.end_at + timedelta(minutes=a.buffer_after_minutes)
+    b_lo = start_at - timedelta(minutes=buf_before)
+    b_hi = end_at + timedelta(minutes=buf_after)
+    return a_lo < b_hi and b_lo < a_hi
+
+
+def _find_conflict(
+    session: Session,
+    *,
+    machine_id: uuid.UUID | None = None,
+    operator_id: uuid.UUID | None = None,
+    start_at,
+    end_at,
+    buf_before: int = 0,
+    buf_after: int = 0,
+    exclude_id: uuid.UUID | None = None,
+) -> MachineAssignment | None:
+    conditions = [MachineAssignment.status.in_(ACTIVE_ASSIGNMENT_STATUSES)]
+    if machine_id is not None:
+        conditions.append(MachineAssignment.machine_id == machine_id)
+    if operator_id is not None:
+        conditions.append(MachineAssignment.operator_id == operator_id)
+    if exclude_id is not None:
+        conditions.append(MachineAssignment.id != exclude_id)
+    for a in session.exec(select(MachineAssignment).where(*conditions)).all():
+        if _overlaps(a, start_at, end_at, buf_before, buf_after):
+            return a
+    return None
+
+
+def _validate_window(start_at, end_at) -> None:
+    if end_at <= start_at:
+        raise ApiError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="INVALID_ALLOCATION_WINDOW",
+            message="end_at must be after start_at.",
+        )
+
+
+def allocate(
+    session: Session, booking: Booking, payload: AllocationRequest, actor: User
+) -> MachineAssignment:
+    """PLAN.md 9.2: lock, validate, check overlaps (with buffers), insert,
+    flip resource + booking status, audit, commit."""
+    if booking.status not in ("queued", "confirmed"):
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_STATUS_TRANSITION",
+            message=(
+                f"Booking is {booking.status}; only queued or confirmed "
+                "bookings can be allocated."
+            ),
+        )
+    _validate_window(payload.start_at, payload.end_at)
+
+    # Lock order is always machine -> operator (deadlock-free).
+    machine = _lock_machine(session, payload.machine_id)
+    operator = _lock_operator(session, payload.operator_id)
+
+    if machine.compatible_service_id != booking.rental_service_id:
+        raise ApiError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="MACHINE_INCOMPATIBLE",
+            message=(
+                f"Machine {machine.asset_code} is not compatible with this "
+                "booking's rental service."
+            ),
+        )
+    if machine.status not in MACHINE_OPERATIONAL:
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="MACHINE_UNAVAILABLE",
+            message=f"Machine {machine.asset_code} is {machine.status}.",
+        )
+    if operator.status not in OPERATOR_OPERATIONAL:
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="OPERATOR_UNAVAILABLE",
+            message=f"Operator {operator.full_name} is {operator.status}.",
+        )
+
+    if _find_conflict(
+        session,
+        machine_id=machine.id,
+        start_at=payload.start_at,
+        end_at=payload.end_at,
+        buf_before=payload.buffer_before_minutes,
+        buf_after=payload.buffer_after_minutes,
+    ):
+        raise _conflict_error()
+    if _find_conflict(
+        session,
+        operator_id=operator.id,
+        start_at=payload.start_at,
+        end_at=payload.end_at,
+        buf_before=payload.buffer_before_minutes,
+        buf_after=payload.buffer_after_minutes,
+    ):
+        raise _conflict_error()
+
+    field = session.get(FarmerField, booking.field_id)
+    booking_before = booking.status
+    assignment = MachineAssignment(
+        booking_id=booking.id,
+        machine_id=machine.id,
+        operator_id=operator.id,
+        start_at=payload.start_at,
+        end_at=payload.end_at,
+        buffer_before_minutes=payload.buffer_before_minutes,
+        buffer_after_minutes=payload.buffer_after_minutes,
+        origin_village_id=machine.village_id,
+        destination_village_id=field.village_id if field else None,
+        status="scheduled",
+    )
+    session.add(assignment)
+    machine.status = "reserved"
+    operator.status = "assigned"
+    booking.status = "allocated"
+    booking.updated_at = datetime.now(timezone.utc)
+    try:
+        # Covers flush() and commit(): a concurrent allocation of the same
+        # booking violates the partial unique index (one active assignment
+        # per booking) even if both requests passed the status pre-check.
+        session.flush()  # populate assignment.id before the audit rows
+    except IntegrityError:
+        session.rollback()
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="BOOKING_ALREADY_ALLOCATED",
+            message="This booking already has an active assignment.",
+        ) from None
+    log_audit(
+        session,
+        actor=actor,
+        entity_type="assignment",
+        entity_id=assignment.id,
+        action="create",
+        after_data={
+            "booking_id": str(booking.id),
+            "machine": machine.asset_code,
+            "operator": operator.full_name,
+            "start_at": payload.start_at.isoformat(),
+            "end_at": payload.end_at.isoformat(),
+        },
+    )
+    log_audit(
+        session,
+        actor=actor,
+        entity_type="booking",
+        entity_id=booking.id,
+        action="status_change",
+        before_data={"status": booking_before},
+        after_data={"status": "allocated"},
+    )
+    try:
+        # Covers flush() and commit(): a concurrent allocation of the same
+        # booking violates the partial unique index (one active assignment
+        # per booking) even if both requests passed the status pre-check.
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="BOOKING_ALREADY_ALLOCATED",
+            message="This booking already has an active assignment.",
+        ) from None
+    session.refresh(assignment)
+    return assignment
+
+
+def reschedule(
+    session: Session,
+    assignment: MachineAssignment,
+    payload: RescheduleRequest,
+    actor: User,
+) -> MachineAssignment:
+    if assignment.status != "scheduled":
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_STATUS_TRANSITION",
+            message=(
+                f"Assignment is {assignment.status}; only scheduled "
+                "assignments can be rescheduled."
+            ),
+        )
+    _validate_window(payload.start_at, payload.end_at)
+
+    machine = _lock_machine(session, assignment.machine_id)
+    operator = _lock_operator(session, assignment.operator_id)
+
+    # Exclude this assignment itself from conflict checks.
+    if _find_conflict(
+        session,
+        machine_id=machine.id,
+        start_at=payload.start_at,
+        end_at=payload.end_at,
+        buf_before=payload.buffer_before_minutes,
+        buf_after=payload.buffer_after_minutes,
+        exclude_id=assignment.id,
+    ) or _find_conflict(
+        session,
+        operator_id=operator.id,
+        start_at=payload.start_at,
+        end_at=payload.end_at,
+        buf_before=payload.buffer_before_minutes,
+        buf_after=payload.buffer_after_minutes,
+        exclude_id=assignment.id,
+    ):
+        raise _conflict_error()
+
+    before = {
+        "start_at": assignment.start_at.isoformat(),
+        "end_at": assignment.end_at.isoformat(),
+        "buffer_before_minutes": assignment.buffer_before_minutes,
+        "buffer_after_minutes": assignment.buffer_after_minutes,
+    }
+    assignment.start_at = payload.start_at
+    assignment.end_at = payload.end_at
+    assignment.buffer_before_minutes = payload.buffer_before_minutes
+    assignment.buffer_after_minutes = payload.buffer_after_minutes
+    assignment.updated_at = datetime.now(timezone.utc)
+    log_audit(
+        session,
+        actor=actor,
+        entity_type="assignment",
+        entity_id=assignment.id,
+        action="update",
+        before_data=before,
+        after_data={
+            "start_at": payload.start_at.isoformat(),
+            "end_at": payload.end_at.isoformat(),
+            "buffer_before_minutes": payload.buffer_before_minutes,
+            "buffer_after_minutes": payload.buffer_after_minutes,
+        },
+    )
+    session.commit()
+    session.refresh(assignment)
+    return assignment
+
+
+def _has_active_assignments(
+    session: Session, *, machine_id=None, operator_id=None, exclude_id=None
+) -> bool:
+    conditions = [MachineAssignment.status.in_(ACTIVE_ASSIGNMENT_STATUSES)]
+    if machine_id is not None:
+        conditions.append(MachineAssignment.machine_id == machine_id)
+    if operator_id is not None:
+        conditions.append(MachineAssignment.operator_id == operator_id)
+    if exclude_id is not None:
+        conditions.append(MachineAssignment.id != exclude_id)
+    count = session.exec(
+        select(func.count()).select_from(MachineAssignment).where(*conditions)
+    ).one()
+    return count > 0
+
+
+def cancel_assignment(
+    session: Session, assignment: MachineAssignment, actor: User, reason: str
+) -> MachineAssignment:
+    if assignment.status not in ACTIVE_ASSIGNMENT_STATUSES:
+        raise ApiError(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INVALID_STATUS_TRANSITION",
+            message=f"Assignment is already {assignment.status}.",
+        )
+
+    machine = _lock_machine(session, assignment.machine_id)
+    operator = _lock_operator(session, assignment.operator_id)
+    booking = session.get(Booking, assignment.booking_id)
+
+    before = assignment.status
+    assignment.status = "cancelled"
+    assignment.updated_at = datetime.now(timezone.utc)
+
+    # Free resources only if nothing else is holding them.
+    if not _has_active_assignments(
+        session, machine_id=machine.id, exclude_id=assignment.id
+    ):
+        machine.status = "available"
+    if not _has_active_assignments(
+        session, operator_id=operator.id, exclude_id=assignment.id
+    ):
+        operator.status = "available"
+
+    # The booking returns to the queue as confirmed (rate snapshot intact).
+    if booking is not None and booking.status == "allocated":
+        booking.status = "confirmed"
+        booking.updated_at = datetime.now(timezone.utc)
+        log_audit(
+            session,
+            actor=actor,
+            entity_type="booking",
+            entity_id=booking.id,
+            action="status_change",
+            before_data={"status": "allocated"},
+            after_data={"status": "confirmed"},
+            reason=reason,
+        )
+
+    log_audit(
+        session,
+        actor=actor,
+        entity_type="assignment",
+        entity_id=assignment.id,
+        action="status_change",
+        before_data={"status": before},
+        after_data={"status": "cancelled"},
+        reason=reason,
+    )
+    session.commit()
+    session.refresh(assignment)
+    return assignment
+
+
+def availability(
+    session: Session,
+    service_id: uuid.UUID,
+    start_at,
+    end_at,
+    village_id: uuid.UUID | None = None,
+) -> AvailabilityResponse:
+    """Advisory (read-only) slot search: which machines/operators could be
+    allocated for this service and window. Does not lock anything."""
+    _validate_window(start_at, end_at)
+
+    machine_query = select(Machine)
+    if village_id is not None:
+        machine_query = machine_query.where(Machine.village_id == village_id)
+
+    machine_slots = []
+    for m in session.exec(machine_query).all():
+        if m.compatible_service_id != service_id:
+            continue  # not relevant for this service
+        reason = None
+        if m.status not in MACHINE_OPERATIONAL:
+            reason = f"status: {m.status}"
+        elif _find_conflict(
+            session, machine_id=m.id, start_at=start_at, end_at=end_at
+        ):
+            reason = "already allocated in this window"
+        machine_slots.append(
+            MachineSlot(
+                machine_id=m.id,
+                name=m.name,
+                asset_code=m.asset_code,
+                available=reason is None,
+                reason=reason,
+            )
+        )
+
+    operator_slots = []
+    for o in session.exec(select(Operator)).all():
+        reason = None
+        if o.status not in OPERATOR_OPERATIONAL:
+            reason = f"status: {o.status}"
+        elif _find_conflict(
+            session, operator_id=o.id, start_at=start_at, end_at=end_at
+        ):
+            reason = "already allocated in this window"
+        operator_slots.append(
+            OperatorSlot(
+                operator_id=o.id,
+                full_name=o.full_name,
+                available=reason is None,
+                reason=reason,
+            )
+        )
+
+    return AvailabilityResponse(machines=machine_slots, operators=operator_slots)
