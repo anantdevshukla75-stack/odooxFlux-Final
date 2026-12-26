@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -116,6 +116,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "cloudinary" },
     { name = "fastapi" },
     { name = "langchain-core" },
     { name = "langchain-groq" },
@@ -137,6 +138,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
+    { name = "cloudinary", specifier = ">=1.49.0" },
     { name = "fastapi", specifier = ">=0.168.5" },
     { name = "langchain-core", specifier = ">=1.9.6" },
     { name = "langchain-groq", specifier = ">=1.2.1" },
@@ -385,6 +387,20 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c0cf2e8317e03d97ed29bf4cac709fe328904ae92a38/click-8.5.1.tar.gz", hash = "sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4", size = 399151, upload-time = "2026-11-06T17:37:01.021Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl", hash = "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37", size = 126163, upload-time = "2026-11-06T17:36:59.287Z" },
+]
+
+[[package]]
+name = "cloudinary"
+version = "1.49.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "six" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/51/62/001aef73fcd3c49e8977f973f1704e1a0266155ffcba8870e0a247133614/cloudinary-1.49.0.tar.gz", hash = "sha256:8474cd038db971baa70ca45e7414f4c3b72037101833572d599c1cb8e821a63d", size = 242526, upload-time = "2026-12-21T12:24:02.105Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/75/59/96cf96a64425296b738ba5b0517bc484665231dd54f248fcd43c9a4a7863/cloudinary-1.49.0-py3-none-any.whl", hash = "sha256:7136a4b3586fcb9bf2565b307eb86b29f66ef6111c7a7b8c9450bbfafce15974", size = 200150, upload-time = "2026-12-21T12:24:00.98Z" },
 ]
 
 [[package]]
