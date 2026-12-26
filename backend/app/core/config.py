@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +23,18 @@ class Settings(BaseSettings):
     cloudinary_cloud_name: str = ""
     cloudinary_api_key: str = ""
     cloudinary_api_secret: str = ""
+
+    @field_validator(
+        "cloudinary_cloud_name", "cloudinary_api_key", "cloudinary_api_secret",
+        mode="before",
+    )
+    @classmethod
+    def _strip_cloudinary_values(cls, value):
+        """Real environment variables are NOT unquoted (only .env files are).
+        Guards against values pasted with surrounding quotes/whitespace."""
+        if isinstance(value, str):
+            return value.strip().strip('"').strip("'").strip()
+        return value
 
     # AI Voice Assistant (Groq via LangChain/LangGraph — backend only, never exposed to Vite)
     assistant_enabled: bool = True

@@ -71,8 +71,14 @@ def _store_cloudinary(data: bytes, *, job_id: uuid.UUID, extension: str) -> str:
             "STORAGE_PROVIDER is 'cloudinary' but CLOUDINARY_CLOUD_NAME / "
             "CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET are not configured."
         )
-    import cloudinary
-    import cloudinary.uploader
+    try:
+        import cloudinary
+        import cloudinary.uploader
+    except ImportError as exc:
+        raise StorageError(
+            "The 'cloudinary' package is not installed in this environment; "
+            "rebuild the image with the updated uv.lock."
+        ) from exc
 
     cloudinary.config(
         cloud_name=settings.cloudinary_cloud_name,
@@ -80,11 +86,16 @@ def _store_cloudinary(data: bytes, *, job_id: uuid.UUID, extension: str) -> str:
         api_secret=settings.cloudinary_api_secret,
         secure=True,
     )
-    result = cloudinary.uploader.upload(
-        data,
-        resource_type="image",
-        public_id=f"jobs/{job_id}/{uuid.uuid4()}",
-        unique_filename=False,
-        overwrite=False,
-    )
+    try:
+        result = cloudinary.uploader.upload(
+            data,
+            resource_type="image",
+            public_id=f"jobs/{job_id}/{uuid.uuid4()}",
+            unique_filename=False,
+            overwrite=False,
+        )
+    except Exception as exc:
+        # Cloudinary SDK errors (auth, quota, network, bad cloud name) must
+        # surface as a clean 503 with a diagnostic - never a raw 500.
+        raise StorageError(f"Cloudinary upload failed: {exc}") from exc
     return result["secure_url"]
