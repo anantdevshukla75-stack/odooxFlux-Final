@@ -106,6 +106,78 @@ export const JOB_STATUS_OPTIONS = [
   { value: 'disputed', label: 'Disputed' },
 ]
 
+export const TOOL_STATUS_OPTIONS = [
+  { value: 'available', label: 'Available' },
+  { value: 'issued', label: 'Issued' },
+  { value: 'repair', label: 'Repair' },
+  { value: 'retired', label: 'Retired' },
+]
+
+export const TOOL_RENTAL_STATUS_OPTIONS = [
+  { value: 'issued', label: 'Issued' },
+  { value: 'overdue', label: 'Overdue' },
+  { value: 'returned', label: 'Returned' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'disputed', label: 'Disputed' },
+]
+
+export const MAINTENANCE_SERVICE_TYPE_OPTIONS = [
+  { value: 'preventive', label: 'Preventive Service' },
+  { value: 'repair', label: 'Repair' },
+]
+
+export const BREAKDOWN_SEVERITY_OPTIONS = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'critical', label: 'Critical' },
+]
+
+export const BREAKDOWN_STATUS_OPTIONS = [
+  { value: 'open', label: 'Open' },
+  { value: 'in_repair', label: 'In Repair' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'closed', label: 'Closed' },
+]
+
+/**
+ * Allowed breakdown lifecycle transitions (verified in maintenance_service.py).
+ * Quick fixes may move directly from open -> resolved.
+ */
+export const BREAKDOWN_TRANSITIONS = {
+  open: ['in_repair', 'resolved'],
+  in_repair: ['resolved'],
+  resolved: ['closed'],
+  closed: [],
+}
+
+export const PAY_STATUS_OPTIONS = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'paid', label: 'Paid' },
+]
+
+export const SUBSIDY_STATUS_OPTIONS = [
+  { value: 'planned', label: 'Planned' },
+  { value: 'documents_pending', label: 'Documents Pending' },
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'received', label: 'Received' },
+  { value: 'rejected', label: 'Rejected' },
+]
+
+/**
+ * Allowed subsidy claim status transitions (verified in payroll_service.py).
+ */
+export const SUBSIDY_TRANSITIONS = {
+  planned: ['documents_pending', 'submitted'],
+  documents_pending: ['submitted', 'planned'],
+  submitted: ['approved', 'rejected'],
+  approved: ['received', 'rejected'],
+  rejected: ['submitted'],
+  received: [],
+}
+
 export const CROP_SUGGESTIONS = [
   'soybean',
   'wheat',
@@ -161,4 +233,30 @@ export const STATUS_META = {
   paid: { label: 'Paid', tone: 'forest' },
   overdue: { label: 'Overdue', tone: 'danger' },
   void: { label: 'Void', tone: 'neutral' },
+
+  // Small Tools & Tool Rentals
+  repair: { label: 'Repair', tone: 'amber' },
+  retired: { label: 'Retired', tone: 'neutral' },
+  returned: { label: 'Returned', tone: 'info' },
+  closed: { label: 'Closed', tone: 'forest' },
+
+  // Maintenance & Breakdowns
+  preventive: { label: 'Preventive', tone: 'info' },
+  open: { label: 'Open', tone: 'danger' },
+  in_repair: { label: 'In Repair', tone: 'amber' },
+  resolved: { label: 'Resolved', tone: 'forest' },
+
+  // Breakdown Severity
+  low: { label: 'Low', tone: 'neutral' },
+  medium: { label: 'Medium', tone: 'info' },
+  high: { label: 'High', tone: 'amber' },
+  critical: { label: 'Critical', tone: 'danger' },
+
+  // Operator Pay & Subsidy Claims
+  pending: { label: 'Pending', tone: 'amber' },
+  approved: { label: 'Approved', tone: 'info' },
+  planned: { label: 'Planned', tone: 'neutral' },
+  documents_pending: { label: 'Docs Pending', tone: 'amber' },
+  submitted: { label: 'Submitted', tone: 'info' },
+  received: { label: 'Received', tone: 'forest' },
 }

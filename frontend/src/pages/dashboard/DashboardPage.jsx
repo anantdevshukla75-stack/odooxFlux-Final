@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { dashboardApi } from '../../services/dashboardApi'
 import { bookingApi } from '../../services/bookingApi'
 import { jobApi } from '../../services/jobApi'
+import { maintenanceApi } from '../../services/maintenanceApi'
+import { sparePartsApi } from '../../services/sparePartsApi'
 import { useAsync } from '../../hooks/useAsync'
 import { PageTransition, AnimatedMount, TiltCard } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -48,6 +50,18 @@ export function DashboardPage() {
   const activeJobs = useAsync(() => jobApi.listJobs({ status: 'in_progress' }), [])
   const villageDues = useAsync(() => dashboardApi.getVillageDues(), [])
   const machinePerf = useAsync(() => dashboardApi.getMachinePerformance(), [])
+  const openBreakdowns = useAsync(
+    () => maintenanceApi.listBreakdowns({ status: 'open', limit: 1 }),
+    [],
+  )
+  const inRepairBreakdowns = useAsync(
+    () => maintenanceApi.listBreakdowns({ status: 'in_repair', limit: 1 }),
+    [],
+  )
+  const lowStockParts = useAsync(
+    () => sparePartsApi.listSpareParts({ low_stock: true, limit: 1 }),
+    [],
+  )
 
   const s = summary.data
   const maxVillageDue = Math.max(
@@ -185,6 +199,56 @@ export function DashboardPage() {
                   <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
                 </Link>
               </TiltCard>
+            </div>
+          </AnimatedMount>
+
+          {/* Maintenance & Inventory Alerts (real API counts) */}
+          <AnimatedMount delay={1}>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Link
+                to="/breakdowns"
+                className="interactive-card flex items-center justify-between rounded-xl border border-status-danger-border bg-status-danger-bg/45 px-4 py-3"
+              >
+                <div>
+                  <p className="text-[11px] font-medium text-status-danger">Open Breakdowns</p>
+                  <p className="mt-0.5 text-lg font-bold text-status-danger tabular-nums">
+                    {openBreakdowns.loading || openBreakdowns.error
+                      ? '—'
+                      : openBreakdowns.data?.total ?? 0}
+                  </p>
+                </div>
+                <IconArrowRight className="h-4 w-4 text-status-danger" />
+              </Link>
+              <Link
+                to="/breakdowns"
+                className="interactive-card flex items-center justify-between rounded-xl border border-amber-100 bg-amber-50/60 px-4 py-3"
+              >
+                <div>
+                  <p className="text-[11px] font-medium text-amber-700">In-Repair Breakdowns</p>
+                  <p className="mt-0.5 text-lg font-bold text-amber-700 tabular-nums">
+                    {inRepairBreakdowns.loading || inRepairBreakdowns.error
+                      ? '—'
+                      : inRepairBreakdowns.data?.total ?? 0}
+                  </p>
+                </div>
+                <IconArrowRight className="h-4 w-4 text-amber-700" />
+              </Link>
+              <Link
+                to="/spare-parts"
+                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
+              >
+                <div>
+                  <p className="text-[11px] font-medium text-charcoal-subtle">
+                    Low-Stock Spare Parts
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
+                    {lowStockParts.loading || lowStockParts.error
+                      ? '—'
+                      : lowStockParts.data?.total ?? 0}
+                  </p>
+                </div>
+                <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
+              </Link>
             </div>
           </AnimatedMount>
 

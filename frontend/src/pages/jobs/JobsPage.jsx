@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { jobApi } from '../../services/jobApi'
+import { fleetApi } from '../../services/fleetApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
@@ -13,11 +14,14 @@ import {
 import { PageTransition, TiltCard, GlareHover } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
 import { Select } from '../../components/ui/Input'
 import { Tabs } from '../../components/ui/Tabs'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
+import { ReportBreakdownModal } from '../maintenance/ReportBreakdownModal'
 import {
+  IconAlertTriangle,
   IconCheckCircle,
   IconChevronRight,
   IconClock,
@@ -42,11 +46,13 @@ export function JobsPage() {
   const isOperator = user?.role === 'operator'
   const [bucket, setBucket] = useState('active') // 'active' | 'today' | 'upcoming' | 'all'
   const [statusFilter, setStatusFilter] = useState('')
+  const [showReportBreakdown, setShowReportBreakdown] = useState(false)
 
   const jobs = useAsync(
     () => jobApi.listJobs({ status: statusFilter || undefined }),
     [statusFilter],
   )
+  const machines = useAsync(() => fleetApi.listMachines({ limit: 100 }), [])
 
   const counts = useMemo(() => {
     const list = jobs.data || []
@@ -91,19 +97,29 @@ export function JobsPage() {
             : 'Track assigned, active, awaiting-confirmation, and completed field jobs.'
         }
         actions={
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 w-full sm:w-52"
-            aria-label="Filter jobs by status"
-          >
-            <option value="">Filter by status…</option>
-            {JOB_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </Select>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <Button
+              size="sm"
+              variant="dangerOutline"
+              onClick={() => setShowReportBreakdown(true)}
+            >
+              <IconAlertTriangle className="h-4 w-4" />
+              Report Breakdown
+            </Button>
+            <Select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-10 w-full sm:w-52"
+              aria-label="Filter jobs by status"
+            >
+              <option value="">Filter by status…</option>
+              {JOB_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         }
       />
 
@@ -245,6 +261,17 @@ export function JobsPage() {
           ))}
         </div>
       )}
+
+      <ReportBreakdownModal
+        open={showReportBreakdown}
+        onClose={() => setShowReportBreakdown(false)}
+        machines={machines.data || []}
+        jobs={jobs.data || []}
+        onReported={() => {
+          jobs.refetch()
+          machines.refetch()
+        }}
+      />
     </PageTransition>
   )
 }

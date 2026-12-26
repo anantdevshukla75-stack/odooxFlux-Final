@@ -20,11 +20,21 @@ export function canAccessPath(role, pathname) {
   if (role === 'admin' || role === 'manager') return true
   if (role === 'operator') {
     return (
-      pathname.startsWith('/jobs') || pathname.startsWith('/services')
+      pathname.startsWith('/jobs') ||
+      pathname.startsWith('/services') ||
+      pathname === '/diesel/new'
     )
   }
   if (role === 'mechanic') {
-    return pathname.startsWith('/machines')
+    return (
+      pathname.startsWith('/machines') ||
+      pathname.startsWith('/tools') ||
+      pathname.startsWith('/tool-rentals') ||
+      pathname === '/diesel' ||
+      pathname.startsWith('/maintenance') ||
+      pathname.startsWith('/breakdowns') ||
+      pathname.startsWith('/spare-parts')
+    )
   }
   return false
 }

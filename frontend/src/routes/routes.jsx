@@ -18,6 +18,16 @@ import { JobsPage } from '../pages/jobs/JobsPage'
 import { JobDetailPage } from '../pages/jobs/JobDetailPage'
 import { InvoicesPage } from '../pages/finance/InvoicesPage'
 import { InvoiceDetailPage } from '../pages/finance/InvoiceDetailPage'
+import { ToolsPage } from '../pages/tools/ToolsPage'
+import { ToolRentalDetailPage } from '../pages/tools/ToolRentalDetailPage'
+import { DieselEntryPage } from '../pages/diesel/DieselEntryPage'
+import { DieselHistoryPage } from '../pages/diesel/DieselHistoryPage'
+import { MaintenancePage } from '../pages/maintenance/MaintenancePage'
+import { BreakdownsPage } from '../pages/maintenance/BreakdownsPage'
+import { SparePartsPage } from '../pages/maintenance/SparePartsPage'
+import { OperatorPayPage } from '../pages/payroll/OperatorPayPage'
+import { SubsidyClaimsPage } from '../pages/payroll/SubsidyClaimsPage'
+import { ReportsPage } from '../pages/reports/ReportsPage'
 import { NotFoundPage } from '../pages/errors/NotFoundPage'
 import { UnauthorizedPage } from '../pages/errors/UnauthorizedPage'
 
@@ -156,6 +166,90 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['admin', 'manager']}>
               <InvoiceDetailPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="tools"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+              <ToolsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="tool-rentals/:rentalId"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+              <ToolRentalDetailPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="diesel"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+              <DieselHistoryPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="diesel/new"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'operator']}>
+              <DieselEntryPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="maintenance"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+              <MaintenancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="breakdowns"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+              <BreakdownsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="spare-parts"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+              <SparePartsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="operator-pay"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+              <OperatorPayPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="subsidy-claims"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+              <SubsidyClaimsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+              <ReportsPage />
             </ProtectedRoute>
           }
         />

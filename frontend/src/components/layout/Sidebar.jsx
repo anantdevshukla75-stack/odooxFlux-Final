@@ -1,16 +1,23 @@
 import { NavLink } from 'react-router-dom'
 import {
+  IconAlertTriangle,
+  IconBarChart,
   IconCalendar,
   IconChevronLeft,
   IconChevronRight,
   IconClipboardList,
   IconDashboard,
+  IconFuel,
+  IconLandmark,
+  IconPackage,
   IconPlayCircle,
   IconReceipt,
+  IconRupee,
   IconTag,
   IconTractor,
   IconUserCheck,
   IconUsers,
+  IconWrench,
   IconX,
 } from '../ui/Icons'
 import { Tooltip } from '../ui/Tooltip'
@@ -27,6 +34,7 @@ const NAV_GROUPS = [
       { to: '/bookings', label: 'Bookings', icon: IconClipboardList, roles: ['admin', 'manager'] },
       { to: '/schedule', label: 'Schedule', icon: IconCalendar, roles: ['admin', 'manager'] },
       { to: '/jobs', label: 'Jobs', icon: IconPlayCircle, roles: ['admin', 'manager', 'operator'] },
+      { to: '/diesel/new', label: 'Log Diesel', icon: IconFuel, roles: ['operator'] },
     ],
   },
   {
@@ -35,6 +43,11 @@ const NAV_GROUPS = [
       { to: '/farmers', label: 'Farmers', icon: IconUsers, roles: ['admin', 'manager'] },
       { to: '/services', label: 'Catalogue', icon: IconTag, roles: ['admin', 'manager', 'operator'] },
       { to: '/machines', label: 'Machines', icon: IconTractor, roles: ['admin', 'manager', 'mechanic'] },
+      { to: '/maintenance', label: 'Maintenance', icon: IconWrench, roles: ['admin', 'manager', 'mechanic'] },
+      { to: '/breakdowns', label: 'Breakdowns', icon: IconAlertTriangle, roles: ['admin', 'manager', 'mechanic'] },
+      { to: '/spare-parts', label: 'Spare Parts', icon: IconPackage, roles: ['admin', 'manager', 'mechanic'] },
+      { to: '/tools', label: 'Small Tools', icon: IconClipboardList, roles: ['admin', 'manager', 'mechanic'] },
+      { to: '/diesel', label: 'Diesel Logs', icon: IconFuel, roles: ['admin', 'manager', 'mechanic'] },
       { to: '/operators', label: 'Operators', icon: IconUserCheck, roles: ['admin', 'manager'] },
     ],
   },
@@ -42,6 +55,9 @@ const NAV_GROUPS = [
     label: 'Finance',
     items: [
       { to: '/invoices', label: 'Invoices & Payments', icon: IconReceipt, roles: ['admin', 'manager'] },
+      { to: '/operator-pay', label: 'Operator Pay', icon: IconRupee, roles: ['admin', 'manager'] },
+      { to: '/subsidy-claims', label: 'Subsidy Claims', icon: IconLandmark, roles: ['admin', 'manager'] },
+      { to: '/reports', label: 'Reports', icon: IconBarChart, roles: ['admin', 'manager'] },
     ],
   },
 ]

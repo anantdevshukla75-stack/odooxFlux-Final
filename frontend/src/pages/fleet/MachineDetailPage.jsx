@@ -4,14 +4,19 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { fleetApi } from '../../services/fleetApi'
 import { farmerApi } from '../../services/farmerApi'
+import { dieselApi } from '../../services/dieselApi'
+import { maintenanceApi } from '../../services/maintenanceApi'
+import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
+import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import {
   MACHINE_STATUS_OPTIONS,
   MACHINE_TYPE_LABELS,
+  MAINTENANCE_SERVICE_TYPE_OPTIONS,
 } from '../../constants/domain'
 import { machineDetailEditSchema } from '../../utils/schemas'
-import { formatDateTime, formatHours } from '../../utils/format'
+import { formatDateTime, formatHours, formatINR } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -20,26 +25,69 @@ import { Badge, StatusBadge } from '../../components/ui/Badge'
 import { FormField, Input, Select } from '../../components/ui/Input'
 import { FormGrid } from '../../components/ui/FormLayout'
 import { Modal } from '../../components/ui/Modal'
-import { ErrorState, PageLoader } from '../../components/common/StateViews'
+import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
+import { EmptyState, ErrorState, LoadingRows, PageLoader } from '../../components/common/StateViews'
+import { RecordMaintenanceModal } from '../maintenance/RecordMaintenanceModal'
+import { ReportBreakdownModal } from '../maintenance/ReportBreakdownModal'
+import { BreakdownDetailDrawer } from '../maintenance/BreakdownDetailDrawer'
 import {
   IconAlertTriangle,
   IconEdit,
+  IconFuel,
   IconGauge,
   IconInfo,
   IconMapPin,
+  IconPlus,
   IconTag,
   IconTractor,
+  IconWrench,
+  IconX,
 } from '../../components/ui/Icons'
 
 export function MachineDetailPage() {
   const { machineId } = useParams()
   const toast = useToast()
+  const { hasRole } = useAuth()
+  const canViewCosts = hasRole('admin', 'manager')
+  const canManageService = hasRole('admin', 'manager', 'mechanic')
+
+  const [costFromDate, setCostFromDate] = useState('')
+  const [costToDate, setCostToDate] = useState('')
+  const [maintTypeFilter, setMaintTypeFilter] = useState('')
 
   const detail = useAsync(() => fleetApi.getMachine(machineId), [machineId])
   const villages = useAsync(() => farmerApi.listVillages(), [])
   const services = useAsync(() => fleetApi.listServices(), [])
+  const jobs = useAsync(() => jobApi.listJobs({ limit: 100 }), [])
+  const costs = useAsync(
+    () =>
+      dieselApi.getMachineCosts(machineId, {
+        from_at: costFromDate ? `${costFromDate}T00:00:00+05:30` : undefined,
+        to_at: costToDate ? `${costToDate}T23:59:59+05:30` : undefined,
+      }),
+    [machineId, costFromDate, costToDate],
+    { immediate: canViewCosts },
+  )
+  const maintenance = useAsync(
+    () =>
+      maintenanceApi.listMaintenance({
+        machine_id: machineId,
+        service_type: maintTypeFilter || undefined,
+        limit: 50,
+      }),
+    [machineId, maintTypeFilter],
+    { immediate: canManageService },
+  )
+  const breakdowns = useAsync(
+    () => maintenanceApi.listBreakdowns({ machine_id: machineId, limit: 50 }),
+    [machineId],
+    { immediate: canManageService },
+  )
 
   const [showEdit, setShowEdit] = useState(false)
+  const [showRecordMaint, setShowRecordMaint] = useState(false)
+  const [showReportBreakdown, setShowReportBreakdown] = useState(false)
+  const [activeBreakdownId, setActiveBreakdownId] = useState(null)
 
   const {
     register,
@@ -75,6 +123,22 @@ export function MachineDetailPage() {
   }
 
   const m = detail.data
+  const activeBreakdown =
+    (breakdowns.data || []).find((b) => b.id === activeBreakdownId) || null
+  const activeBreakdownsCount = (breakdowns.data || []).filter(
+    (b) => b.status === 'open' || b.status === 'in_repair',
+  ).length
+
+  const refreshOperationalState = () => {
+    detail.refetch()
+    if (canManageService) {
+      maintenance.refetch()
+      breakdowns.refetch()
+    }
+    if (canViewCosts) {
+      costs.refetch()
+    }
+  }
 
   const openEdit = () => {
     reset({
@@ -121,10 +185,26 @@ export function MachineDetailPage() {
         ]}
         badge={<StatusBadge status={m.status} />}
         actions={
-          <Button size="sm" variant="outline" onClick={openEdit}>
-            <IconEdit className="h-3.5 w-3.5" />
-            Update Machine
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="dangerOutline"
+              onClick={() => setShowReportBreakdown(true)}
+            >
+              <IconAlertTriangle className="h-3.5 w-3.5" />
+              Report Breakdown
+            </Button>
+            {canManageService && (
+              <Button size="sm" variant="outline" onClick={() => setShowRecordMaint(true)}>
+                <IconPlus className="h-3.5 w-3.5" />
+                Record Service
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={openEdit}>
+              <IconEdit className="h-3.5 w-3.5" />
+              Update Machine
+            </Button>
+          </>
         }
       />
 
@@ -227,7 +307,7 @@ export function MachineDetailPage() {
         </Card>
 
         <Card className="lg:col-span-4">
-          <CardHeader title="MVP Scope Note" />
+          <CardHeader title="Operational Notes" />
           <CardBody className="space-y-3 text-xs leading-relaxed text-charcoal-muted">
             <div className="flex items-start gap-2 rounded-lg border border-sage-200 bg-sage-50 p-3">
               <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0 text-forest-700" />
@@ -237,12 +317,256 @@ export function MachineDetailPage() {
               </span>
             </div>
             <p>
-              Full preventive maintenance history, diesel fill logs, breakdown tickets, and
-              spare-parts consumption are deferred to the P1 operational phase.
+              Maintenance history, breakdowns, and running costs are connected below. Updating
+              next service due hours or resolving a breakdown refreshes the machine record from
+              the backend automatically.
             </p>
           </CardBody>
         </Card>
       </div>
+
+      {/* Maintenance & Breakdowns Integration (Admin / Manager / Mechanic) */}
+      {canManageService && (
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-6">
+            <CardHeader
+              title="Maintenance History"
+              description="Preventive servicing and repairs for this machine"
+              action={
+                <div className="flex items-center gap-2">
+                  <Select
+                    aria-label="Filter maintenance by type"
+                    value={maintTypeFilter}
+                    onChange={(e) => setMaintTypeFilter(e.target.value)}
+                    className="h-8.5 w-36 text-xs"
+                  >
+                    <option value="">All types</option>
+                    {MAINTENANCE_SERVICE_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button size="xs" onClick={() => setShowRecordMaint(true)}>
+                    <IconPlus className="h-3.5 w-3.5" />
+                    Record
+                  </Button>
+                </div>
+              }
+            />
+            {maintenance.loading ? (
+              <LoadingRows rows={3} />
+            ) : maintenance.error ? (
+              <div className="p-4">
+                <ErrorState error={maintenance.error} onRetry={maintenance.refetch} />
+              </div>
+            ) : !maintenance.data?.length ? (
+              <EmptyState
+                icon={IconWrench}
+                title="No maintenance logged"
+                description="Record preventive servicing or repairs to update service due hours."
+                className="py-8"
+              />
+            ) : (
+              <TableContainer>
+                <TableHead>
+                  <tr>
+                    <Th>Date</Th>
+                    <Th>Type</Th>
+                    <Th align="right">Meter</Th>
+                    <Th align="right">Cost</Th>
+                  </tr>
+                </TableHead>
+                <tbody>
+                  {maintenance.data.map((rec) => (
+                    <Tr key={rec.id}>
+                      <Td className="text-xs text-charcoal-muted">
+                        <p>{formatDateTime(rec.performed_at)}</p>
+                        {rec.next_service_due_hours != null && (
+                          <p className="text-[11px] text-forest-800">
+                            Next due: {formatHours(rec.next_service_due_hours)}
+                          </p>
+                        )}
+                      </Td>
+                      <Td>
+                        <StatusBadge status={rec.service_type} />
+                      </Td>
+                      <Td align="right" className="text-xs tabular-nums">
+                        {formatHours(rec.meter_hours_at_service)}
+                      </Td>
+                      <Td align="right" className="text-xs font-semibold tabular-nums">
+                        {formatINR(rec.cost_amount, { exact: true })}
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </TableContainer>
+            )}
+          </Card>
+
+          <Card className="lg:col-span-6">
+            <CardHeader
+              title="Breakdowns"
+              description={
+                activeBreakdownsCount
+                  ? `${activeBreakdownsCount} active breakdown(s) requiring attention`
+                  : 'No active breakdowns on this machine'
+              }
+              action={
+                <Button
+                  size="xs"
+                  variant="dangerOutline"
+                  onClick={() => setShowReportBreakdown(true)}
+                >
+                  <IconAlertTriangle className="h-3.5 w-3.5" />
+                  Report
+                </Button>
+              }
+            />
+            {breakdowns.loading ? (
+              <LoadingRows rows={3} />
+            ) : breakdowns.error ? (
+              <div className="p-4">
+                <ErrorState error={breakdowns.error} onRetry={breakdowns.refetch} />
+              </div>
+            ) : !breakdowns.data?.length ? (
+              <EmptyState
+                icon={IconAlertTriangle}
+                title="No breakdowns recorded"
+                description="Use Report Breakdown if this machine experiences a failure."
+                className="py-8"
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle/70">
+                {breakdowns.data.map((b) => (
+                  <li key={b.id}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveBreakdownId(b.id)}
+                      className="flex w-full cursor-pointer items-start justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-forest-50/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 text-xs font-medium text-charcoal">
+                          {b.description}
+                        </p>
+                        <p className="mt-1 text-[11px] text-charcoal-subtle">
+                          {formatDateTime(b.reported_at)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <StatusBadge status={b.status} />
+                        <StatusBadge status={b.severity} dot={false} />
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Machine Running-Cost Summary (Admin / Manager only) */}
+      {canViewCosts && (
+        <Card className="mt-6">
+          <CardHeader
+            title="Running Cost Summary"
+            description="Backend-aggregated diesel, maintenance, and spare-parts expenses."
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="date"
+                  aria-label="Costs from date"
+                  value={costFromDate}
+                  onChange={(e) => setCostFromDate(e.target.value)}
+                  className="h-8.5 w-36 text-xs"
+                />
+                <Input
+                  type="date"
+                  aria-label="Costs to date"
+                  value={costToDate}
+                  onChange={(e) => setCostToDate(e.target.value)}
+                  className="h-8.5 w-36 text-xs"
+                />
+                {(costFromDate || costToDate) && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setCostFromDate('')
+                      setCostToDate('')
+                    }}
+                  >
+                    <IconX className="h-3 w-3" />
+                    Reset
+                  </Button>
+                )}
+              </div>
+            }
+          />
+          <CardBody>
+            {costs.loading ? (
+              <LoadingRows rows={2} className="p-0" />
+            ) : costs.error ? (
+              <ErrorState
+                title={
+                  costs.error.status === 403
+                    ? 'Access denied'
+                    : 'Could not load running costs'
+                }
+                error={costs.error}
+                onRetry={costs.refetch}
+              />
+            ) : costs.data ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-forest-100 bg-forest-50 p-4">
+                  <p className="text-xs font-medium text-forest-800">Total Running Cost</p>
+                  <p className="mt-1.5 font-display text-2xl font-bold text-forest-900 tabular-nums">
+                    {formatINR(costs.data.total_running_cost, { exact: true })}
+                  </p>
+                  <p className="mt-1 text-[11px] text-charcoal-muted">
+                    Server-computed total
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border-subtle bg-canvas p-4">
+                  <div className="flex items-center justify-between text-xs text-charcoal-subtle">
+                    <span>Diesel Cost</span>
+                    <IconFuel className="h-4 w-4 text-forest-700" />
+                  </div>
+                  <p className="mt-1.5 font-display text-xl font-bold text-charcoal tabular-nums">
+                    {formatINR(costs.data.diesel_cost, { exact: true })}
+                  </p>
+                  <p className="mt-1 text-[11px] text-charcoal-subtle tabular-nums">
+                    {Number(costs.data.diesel_litres).toFixed(1)} L · {costs.data.diesel_entries}{' '}
+                    entry/entries
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border-subtle bg-canvas p-4">
+                  <p className="text-xs text-charcoal-subtle">Maintenance Cost</p>
+                  <p className="mt-1.5 font-display text-xl font-bold text-charcoal tabular-nums">
+                    {formatINR(costs.data.maintenance_cost, { exact: true })}
+                  </p>
+                  <p className="mt-1 text-[11px] text-charcoal-subtle tabular-nums">
+                    {costs.data.maintenance_records} service record(s)
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border-subtle bg-canvas p-4">
+                  <p className="text-xs text-charcoal-subtle">Spare Parts Cost</p>
+                  <p className="mt-1.5 font-display text-xl font-bold text-charcoal tabular-nums">
+                    {formatINR(costs.data.spare_parts_cost, { exact: true })}
+                  </p>
+                  <p className="mt-1 text-[11px] text-charcoal-subtle">
+                    Snapshot unit cost at use
+                  </p>
+                </div>
+              </div>
+            ) : null}
+          </CardBody>
+        </Card>
+      )}
 
       <Modal
         open={showEdit}
@@ -351,6 +675,31 @@ export function MachineDetailPage() {
           </FormGrid>
         </form>
       </Modal>
+
+      <RecordMaintenanceModal
+        open={showRecordMaint}
+        onClose={() => setShowRecordMaint(false)}
+        machines={[m]}
+        lockedMachineId={m.id}
+        onRecorded={() => refreshOperationalState()}
+      />
+
+      <ReportBreakdownModal
+        open={showReportBreakdown}
+        onClose={() => setShowReportBreakdown(false)}
+        machines={[m]}
+        jobs={jobs.data || []}
+        lockedMachineId={m.id}
+        onReported={() => refreshOperationalState()}
+      />
+
+      <BreakdownDetailDrawer
+        open={Boolean(activeBreakdown)}
+        onClose={() => setActiveBreakdownId(null)}
+        breakdown={activeBreakdown}
+        machine={m}
+        onUpdated={() => refreshOperationalState()}
+      />
     </PageTransition>
   )
 }

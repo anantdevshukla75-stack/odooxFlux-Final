@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { bookingApi } from '../../services/bookingApi'
 import { fleetApi } from '../../services/fleetApi'
+import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
 import { allocateSchema } from '../../utils/schemas'
@@ -25,6 +26,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
 import { RescheduleDrawer } from './RescheduleDrawer'
+import { SlotSuggestionsPanel } from './SlotSuggestionsPanel'
 import {
   IconAlertCircle,
   IconAlertTriangle,
@@ -102,6 +104,7 @@ export function SchedulePage() {
   const queue = useAsync(() => bookingApi.getQueue(), [])
   const services = useAsync(() => fleetApi.listServices(), [])
   const allMachines = useAsync(() => fleetApi.listMachines(), [])
+  const villages = useAsync(() => farmerApi.listVillages(), [])
 
   const [serviceId, setServiceId] = useState('')
   const [conflictError, setConflictError] = useState(null)
@@ -237,6 +240,29 @@ export function SchedulePage() {
       <PageHeader
         title="Schedule & Allocation"
         description="Backend-verified machine and operator availability, manual travel buffers, and conflict-checked allocation."
+      />
+
+      {/* Advisory Slot Suggestions (GET /availability/slots) */}
+      <SlotSuggestionsPanel
+        services={services.data || []}
+        villages={villages.data || []}
+        defaultDate={focusDate}
+        defaultServiceId={serviceId}
+        onSelectSlot={(slot) => {
+          setServiceId(slot.service_id || '')
+          setValue('start_local', toISTDateTimeLocal(slot.start_at))
+          setValue('end_local', toISTDateTimeLocal(slot.end_at))
+          setValue('buffer_before_minutes', slot.buffer_before_minutes ?? 0)
+          setValue('buffer_after_minutes', slot.buffer_after_minutes ?? 0)
+          setValue('machine_id', slot.machine_id)
+          setValue('operator_id', slot.operator_id)
+          setFocusDate(toISTDateKey(slot.start_at))
+          setConflictError(null)
+          toast.info(
+            `Prefilled ${slot.machine_name} & ${slot.operator_name}. Review and submit to allocate.`,
+            'Suggestion Loaded (Not Reserved)',
+          )
+        }}
       />
 
       {/* Timeline Board (Day / Week) */}

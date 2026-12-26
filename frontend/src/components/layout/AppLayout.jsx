@@ -10,11 +10,13 @@ import {
   IconCalendar,
   IconClipboardList,
   IconDashboard,
+  IconFuel,
   IconInfo,
   IconMenu,
   IconPlayCircle,
   IconTag,
   IconTractor,
+  IconWrench,
 } from '../ui/Icons'
 import { cn } from '../../utils/cn'
 
@@ -33,10 +35,13 @@ const MOBILE_NAV = {
   ],
   operator: [
     { to: '/jobs', label: 'My Jobs', icon: IconPlayCircle },
+    { to: '/diesel/new', label: 'Diesel', icon: IconFuel },
     { to: '/services', label: 'Rates', icon: IconTag },
   ],
   mechanic: [
     { to: '/machines', label: 'Machines', icon: IconTractor },
+    { to: '/tools', label: 'Tools', icon: IconWrench },
+    { to: '/diesel', label: 'Diesel', icon: IconFuel },
   ],
 }
 

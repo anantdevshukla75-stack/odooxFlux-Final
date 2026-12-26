@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { OPERATOR_STATUS_OPTIONS } from '../../constants/domain'
 import { operatorCreateSchema, operatorStatusSchema } from '../../utils/schemas'
+import { formatINR } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
@@ -32,18 +33,22 @@ export function OperatorsPage() {
 
   const statusForm = useForm({
     resolver: zodResolver(operatorStatusSchema),
-    defaultValues: { status: 'available' },
+    defaultValues: { status: 'available', hourly_rate: '' },
   })
 
   const createForm = useForm({
     resolver: zodResolver(operatorCreateSchema),
-    defaultValues: { full_name: '', phone: '', home_village_id: '' },
+    defaultValues: { full_name: '', phone: '', home_village_id: '', hourly_rate: '' },
   })
 
   const onSaveStatus = async (values) => {
     try {
-      await fleetApi.updateOperator(editing.id, { status: values.status })
-      toast.success(`${editing.full_name} status updated.`)
+      const payload = { status: values.status }
+      if (values.hourly_rate !== '' && values.hourly_rate != null) {
+        payload.hourly_rate = Number(values.hourly_rate)
+      }
+      await fleetApi.updateOperator(editing.id, payload)
+      toast.success(`${editing.full_name} updated.`)
       setEditing(null)
       operators.refetch()
     } catch (err) {
@@ -57,6 +62,10 @@ export function OperatorsPage() {
         full_name: values.full_name,
         phone: values.phone || null,
         home_village_id: values.home_village_id || null,
+        hourly_rate:
+          values.hourly_rate === '' || values.hourly_rate == null
+            ? null
+            : Number(values.hourly_rate),
       })
       toast.success('Operator added.')
       setShowCreate(false)
@@ -107,6 +116,7 @@ export function OperatorsPage() {
                 <Th>Operator</Th>
                 <Th>Phone</Th>
                 <Th>Home Village</Th>
+                <Th align="right">Hourly Rate</Th>
                 <Th>Status</Th>
                 <Th align="right">Action</Th>
               </tr>
@@ -121,6 +131,15 @@ export function OperatorsPage() {
                   <Td className="text-xs text-charcoal-muted">
                     {op.home_village_name || '—'}
                   </Td>
+                  <Td align="right" className="text-xs tabular-nums">
+                    {op.hourly_rate != null ? (
+                      <span className="font-medium text-charcoal">
+                        {formatINR(op.hourly_rate)}/hr
+                      </span>
+                    ) : (
+                      <span className="text-amber-700">Not set</span>
+                    )}
+                  </Td>
                   <Td>
                     <StatusBadge status={op.status} />
                   </Td>
@@ -130,10 +149,13 @@ export function OperatorsPage() {
                       size="xs"
                       onClick={() => {
                         setEditing(op)
-                        statusForm.reset({ status: op.status })
+                        statusForm.reset({
+                          status: op.status,
+                          hourly_rate: op.hourly_rate != null ? String(op.hourly_rate) : '',
+                        })
                       }}
                     >
-                      Change Status
+                      Edit
                     </Button>
                   </Td>
                 </Tr>
@@ -165,7 +187,11 @@ export function OperatorsPage() {
           </>
         }
       >
-        <form id="op-status-form" onSubmit={statusForm.handleSubmit(onSaveStatus)}>
+        <form
+          id="op-status-form"
+          onSubmit={statusForm.handleSubmit(onSaveStatus)}
+          className="space-y-4"
+        >
           <FormField label="Availability status" htmlFor="op-status">
             <Select id="op-status" {...statusForm.register('status')}>
               {OPERATOR_STATUS_OPTIONS.map((opt) => (
@@ -174,6 +200,23 @@ export function OperatorsPage() {
                 </option>
               ))}
             </Select>
+          </FormField>
+          <FormField
+            label="Hourly rate (INR/hr)"
+            htmlFor="op-rate-edit"
+            hint="Required before calculating period pay in Operator Pay."
+            error={statusForm.formState.errors.hourly_rate?.message}
+          >
+            <Input
+              id="op-rate-edit"
+              type="number"
+              min="0"
+              step="0.01"
+              prefix="₹"
+              placeholder="Optional"
+              error={Boolean(statusForm.formState.errors.hourly_rate)}
+              {...statusForm.register('hourly_rate')}
+            />
           </FormField>
         </form>
       </Modal>
@@ -241,6 +284,22 @@ export function OperatorsPage() {
                 </option>
               ))}
             </Select>
+          </FormField>
+          <FormField
+            label="Hourly rate (INR/hr, optional)"
+            htmlFor="op-rate-new"
+            error={createForm.formState.errors.hourly_rate?.message}
+          >
+            <Input
+              id="op-rate-new"
+              type="number"
+              min="0"
+              step="0.01"
+              prefix="₹"
+              placeholder="e.g. 150"
+              error={Boolean(createForm.formState.errors.hourly_rate)}
+              {...createForm.register('hourly_rate')}
+            />
           </FormField>
         </form>
       </Modal>

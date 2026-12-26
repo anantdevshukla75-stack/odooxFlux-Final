@@ -34,16 +34,34 @@ const SEGMENT_LABELS = {
   operators: 'Operators',
   jobs: 'Jobs',
   invoices: 'Invoices & Payments',
+  tools: 'Small Tools',
+  'tool-rentals': 'Tool Rentals',
+  diesel: 'Diesel Logs',
+  maintenance: 'Maintenance',
+  breakdowns: 'Breakdowns',
+  'spare-parts': 'Spare Parts',
+  'operator-pay': 'Operator Pay',
+  'subsidy-claims': 'Subsidy Claims',
+  reports: 'Reports & Analytics',
 }
 
 function buildTopbarBreadcrumbs(pathname) {
   if (pathname === '/') return [{ label: 'Operations' }, { label: 'Dashboard' }]
   const segments = pathname.split('/').filter(Boolean)
   const root = segments[0]
-  const items = [{ label: SEGMENT_LABELS[root] || root, to: `/${root}` }]
+  const items = [
+    {
+      label: SEGMENT_LABELS[root] || root,
+      to: root === 'tool-rentals' ? '/tools' : `/${root}`,
+    },
+  ]
   if (segments.length > 1) {
     const second = segments[1]
-    items.push({ label: SEGMENT_LABELS[second] || 'Details' })
+    const label =
+      root === 'diesel' && second === 'new'
+        ? 'Log Diesel'
+        : SEGMENT_LABELS[second] || 'Details'
+    items.push({ label })
   }
   return items
 }

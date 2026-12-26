@@ -15,6 +15,7 @@ export const bookingApi = {
   getQueue: (params) => api.get('/booking-queue', { params }),
 
   getAvailability: (params) => api.get('/availability', { params }),
+  suggestSlots: (params) => api.get('/availability/slots', { params }),
   allocateBooking: (bookingId, payload) =>
     api.post(`/bookings/${bookingId}/allocate`, payload),
   rescheduleAssignment: (assignmentId, payload) =>
