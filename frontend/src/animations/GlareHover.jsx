@@ -69,7 +69,7 @@ const GlareHover = ({
         if (!root || !glare) return;
 
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const geometry = { band: 0, reach: 0, ux: 0, uy: -1, angle: 0 };
+        const geometry = { band: 0, reach: 0, ux: 0, uy: -1, angle: 0, rect: null };
         const state = { pos: 0, velocity: 0, target: 0, presence: 0, presenceTarget: 0, sweep: null, visible: true };
         let raf = 0;
         let last = 0;
@@ -87,6 +87,7 @@ const GlareHover = ({
             const { glareAngle: angle, glareSize: size } = settingsRef.current;
             const width = root.clientWidth;
             const height = root.clientHeight;
+            geometry.rect = null;
             const radians = (angle * Math.PI) / 180;
             const ux = Math.sin(radians);
             const uy = -Math.cos(radians);
@@ -114,19 +115,19 @@ const GlareHover = ({
                 if (t < 1) moving = true;
                 else state.sweep = null;
             } else if (mode === 'follow') {
-                const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
-                const h = dt / steps;
-                for (let i = 0; i < steps; i++) {
-                    state.velocity += (170 * (state.target - state.pos) - 24 * state.velocity) * h;
-                    state.pos += state.velocity * h;
-                }
-                const tau = state.presenceTarget > state.presence ? 0.18 : 0.4;
-                state.presence += (state.presenceTarget - state.presence) * (1 - Math.exp(-dt / tau));
+                const clampedDt = Math.min(0.032, dt);
+                const followAlpha = 1 - Math.exp(-clampedDt / 0.085);
+                state.pos += (state.target - state.pos) * followAlpha;
+                state.velocity = 0;
+                const tau = state.presenceTarget > state.presence ? 0.14 : 0.28;
+                state.presence += (state.presenceTarget - state.presence) * (1 - Math.exp(-clampedDt / tau));
                 moving =
-                    Math.abs(state.target - state.pos) > 0.05 ||
-                    Math.abs(state.velocity) > 0.05 ||
-                    Math.abs(state.presenceTarget - state.presence) > 0.002;
-                if (!moving) state.presence = state.presenceTarget;
+                    Math.abs(state.target - state.pos) > 0.15 ||
+                    Math.abs(state.presenceTarget - state.presence) > 0.004;
+                if (!moving) {
+                    state.pos = state.target;
+                    state.presence = state.presenceTarget;
+                }
             }
             write();
             raf = moving ? requestAnimationFrame(frame) : 0;
@@ -154,7 +155,7 @@ const GlareHover = ({
         };
 
         const along = event => {
-            const rect = root.getBoundingClientRect();
+            const rect = geometry.rect || root.getBoundingClientRect();
             const dx = event.clientX - (rect.left + rect.width / 2);
             const dy = event.clientY - (rect.top + rect.height / 2);
             return dx * geometry.ux + dy * geometry.uy;
@@ -166,6 +167,7 @@ const GlareHover = ({
         };
 
         const onEnter = event => {
+            geometry.rect = root.getBoundingClientRect();
             if (mode === 'hover') sweep(along(event) > 0 ? -1 : 1);
             if (mode === 'follow') {
                 if (state.presence < 0.02) {
@@ -187,6 +189,7 @@ const GlareHover = ({
                 state.presenceTarget = 0;
                 wake();
             }
+            geometry.rect = null;
         };
 
         const onDown = event => {
@@ -209,9 +212,9 @@ const GlareHover = ({
             );
         };
 
-        root.addEventListener('pointerenter', onEnter);
-        root.addEventListener('pointermove', onMove);
-        root.addEventListener('pointerleave', onLeave);
+        root.addEventListener('pointerenter', onEnter, { passive: true });
+        root.addEventListener('pointermove', onMove, { passive: true });
+        root.addEventListener('pointerleave', onLeave, { passive: true });
         root.addEventListener('pointerdown', onDown);
         root.addEventListener('focusin', onFocus);
 

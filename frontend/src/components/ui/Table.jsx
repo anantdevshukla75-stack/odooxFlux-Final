@@ -40,7 +40,9 @@ export function Tr({ children, className, onClick }) {
       onClick={onClick}
       className={cn(
         'border-b border-border-subtle/70 transition-colors last:border-b-0',
-        onClick ? 'cursor-pointer hover:bg-forest-50/50' : 'hover:bg-canvas/50',
+        onClick
+          ? 'cursor-pointer hover:bg-forest-50/50 dark:hover:bg-[var(--dark-surface-hover)]/70'
+          : 'hover:bg-canvas/50 dark:hover:bg-[var(--dark-surface-hover)]/45',
         className,
       )}
     >

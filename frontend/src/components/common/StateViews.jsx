@@ -48,11 +48,13 @@ export function StatCardSkeleton({ count = 4, className }) {
 export function PageLoader({ label = 'Loading workspace…' }) {
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-8 text-center">
-      <img
-        src={brandLogo}
-        alt="Dharti Agri Rentals"
-        className="h-14 w-auto animate-pulse object-contain mix-blend-multiply"
-      />
+      <div className="dark:rounded-2xl dark:bg-white/95 dark:px-4 dark:py-2 dark:shadow-md">
+        <img
+          src={brandLogo}
+          alt="Dharti Agri Rentals"
+          className="h-14 w-auto animate-pulse object-contain mix-blend-multiply dark:mix-blend-normal"
+        />
+      </div>
       <p className="text-sm font-medium text-charcoal-muted">{label}</p>
     </div>
   )

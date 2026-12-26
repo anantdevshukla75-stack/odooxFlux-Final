@@ -1,4 +1,5 @@
 import { cn } from '../../utils/cn'
+import { useTheme } from '../../context/ThemeContext'
 import GlareHover from '../../animations/GlareHover'
 import { TiltCard } from '../../animations/TiltCard'
 
@@ -18,16 +19,18 @@ export function StatCard({
   tone = 'forest',
   className,
 }) {
+  const { isDark } = useTheme()
+
   return (
     <TiltCard className="h-full">
       <GlareHover
         mode="follow"
         variant="sheen"
-        glareColor="#296b4f"
-        glareOpacity={0.11}
-        glareSize={46}
-        softness={0.85}
-        blendMode="normal"
+        glareColor={isDark ? '#4ADE80' : '#296b4f'}
+        glareOpacity={isDark ? 0.24 : 0.24}
+        glareSize={54}
+        softness={0.72}
+        blendMode={isDark ? 'screen' : 'normal'}
         borderRadius="0.75rem"
         borderColor="var(--color-border-subtle)"
         background="var(--color-surface)"

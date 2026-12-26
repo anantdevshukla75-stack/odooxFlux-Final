@@ -150,7 +150,6 @@
     border-color 160ms ease,
     color 160ms ease,
     opacity 160ms ease;
-  will-change: transform;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -219,6 +218,15 @@
 }
 
 /* Card & general interaction helpers */
+.tilt-card {
+  transition: box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tilt-card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
 .interactive-card {
   transition: border-color 160ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
@@ -231,6 +239,24 @@
   background: linear-gradient(90deg, #ece9e1 25%, #f5f3ee 50%, #ece9e1 75%);
   background-size: 200% 100%;
   animation: dar-shimmer 1.4s ease-in-out infinite;
+}
+
+[data-theme="dark"] .skeleton-shimmer {
+  background: linear-gradient(90deg, #1F2D27 25%, #2A3B33 50%, #1F2D27 75%);
+  background-size: 200% 100%;
+}
+
+[data-theme="dark"] .btn-ripple {
+  background-color: rgba(7, 26, 17, 0.25);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="dark"] .btn-elevated:hover:not(:disabled) {
+    box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.55), 0 2px 6px -1px rgba(74, 222, 128, 0.2);
+  }
+  [data-theme="dark"] .btn-outline-lift:hover:not(:disabled) {
+    box-shadow: 0 4px 12px -5px rgba(0, 0, 0, 0.45);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

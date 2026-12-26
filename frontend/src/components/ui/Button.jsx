@@ -4,19 +4,19 @@ import { IconCheckCircle } from './Icons'
 
 const VARIANTS = {
   primary:
-    'btn-elevated bg-forest-800 text-white hover:bg-forest-700 active:bg-forest-900 border-transparent shadow-xs',
+    'btn-elevated bg-forest-800 text-white hover:bg-forest-700 active:bg-forest-900 border-transparent shadow-xs dark:text-[#071A11] dark:active:bg-[#38C76D]',
   secondary:
-    'btn-outline-lift bg-sage-100 text-forest-900 hover:bg-sage-200 border-sage-200',
+    'btn-outline-lift bg-sage-100 text-forest-900 hover:bg-sage-200 border-sage-200 dark:text-[var(--dark-text-primary)] dark:hover:bg-[var(--dark-surface-hover)]',
   outline:
-    'btn-outline-lift bg-surface text-charcoal border-border-subtle hover:bg-surface-subtle hover:border-border-strong',
+    'btn-outline-lift bg-surface text-charcoal border-border-subtle hover:bg-surface-subtle hover:border-border-strong dark:hover:bg-[var(--dark-surface-hover)]',
   ghost:
-    'bg-transparent text-charcoal-muted border-transparent hover:bg-surface-subtle hover:text-charcoal',
+    'bg-transparent text-charcoal-muted border-transparent hover:bg-surface-subtle hover:text-charcoal dark:hover:bg-[var(--dark-surface-hover)]',
   amber:
-    'btn-elevated bg-amber-600 text-white hover:bg-amber-700 active:bg-amber-800 border-transparent shadow-xs',
+    'btn-elevated bg-amber-600 text-white hover:bg-amber-700 active:bg-amber-800 border-transparent shadow-xs dark:text-[#1F1502] dark:hover:bg-[#FCD34D] dark:active:bg-[#D97706]',
   success:
-    'btn-elevated bg-forest-600 text-white hover:bg-forest-700 border-transparent shadow-xs',
+    'btn-elevated bg-forest-600 text-white hover:bg-forest-700 border-transparent shadow-xs dark:text-[#071A11]',
   danger:
-    'btn-elevated bg-status-danger text-white hover:bg-[#912018] border-transparent shadow-xs',
+    'btn-elevated bg-status-danger text-white hover:bg-[#912018] border-transparent shadow-xs dark:text-[#1F0707] dark:hover:bg-[#FCA5A5]',
   dangerOutline:
     'btn-outline-lift bg-surface text-status-danger border-status-danger-border hover:bg-status-danger-bg',
 }
@@ -218,7 +218,7 @@ export function FloatingActionButton({
         onClick?.(e)
       }}
       className={cn(
-        'btn-motion btn-elevated fixed right-5 bottom-20 z-30 inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-forest-800 text-white shadow-lg hover:bg-forest-700 focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:outline-none md:bottom-6',
+        'btn-motion btn-elevated fixed right-5 bottom-20 z-30 inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-forest-800 text-white shadow-lg hover:bg-forest-700 focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:outline-none dark:text-[#071A11] md:bottom-6',
         className,
       )}
       {...props}

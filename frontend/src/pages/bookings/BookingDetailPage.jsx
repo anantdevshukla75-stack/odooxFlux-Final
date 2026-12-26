@@ -276,9 +276,9 @@ export function BookingDetailPage() {
                   <span
                     className={
                       done
-                        ? 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest-800 text-xs font-bold text-white'
+                        ? 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest-800 text-xs font-bold text-white dark:text-[#071A11]'
                         : current
-                          ? 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white ring-4 ring-amber-100'
+                          ? 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white ring-4 ring-amber-100 dark:text-[#1F1502]'
                           : 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sage-100 text-xs font-semibold text-charcoal-subtle'
                     }
                   >

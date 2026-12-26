@@ -58,7 +58,7 @@ export function Tabs({ items, active, onChange, variant = 'pill', className }) {
             className={cn(
               'cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-150',
               isActive
-                ? 'bg-surface text-forest-900 shadow-xs'
+                ? 'bg-surface text-forest-900 shadow-xs dark:text-[var(--dark-primary)]'
                 : 'text-charcoal-muted hover:text-charcoal',
             )}
           >

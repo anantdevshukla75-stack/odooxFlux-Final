@@ -384,9 +384,15 @@ const LiquidChrome = ({
             gl.deleteFramebuffer(target.framebuffer);
         };
 
+        let cachedRect = null;
+        const updateRect = () => {
+            cachedRect = container.getBoundingClientRect();
+        };
+
         const resize = () => {
             const s = settingsRef.current;
             const rect = container.getBoundingClientRect();
+            cachedRect = rect;
             const cssWidth = Math.max(1, rect.width);
             const cssHeight = Math.max(1, rect.height);
             const ratio = Math.min(
@@ -521,7 +527,7 @@ const LiquidChrome = ({
         };
 
         const toGrid = (clientX, clientY) => {
-            const rect = container.getBoundingClientRect();
+            const rect = cachedRect || container.getBoundingClientRect();
             return {
                 x: ((clientX - rect.left) / rect.width) * grid.width,
                 y: (1 - (clientY - rect.top) / rect.height) * grid.height,
@@ -591,6 +597,7 @@ const LiquidChrome = ({
         window.addEventListener('pointerdown', onPointerDown, { passive: true });
         window.addEventListener('pointerup', onPointerUp, { passive: true });
         window.addEventListener('pointercancel', onPointerUp, { passive: true });
+        window.addEventListener('scroll', updateRect, { passive: true });
         document.documentElement.addEventListener('pointerleave', onLeave);
 
         const onLost = event => {
@@ -634,6 +641,7 @@ const LiquidChrome = ({
             window.removeEventListener('pointerdown', onPointerDown);
             window.removeEventListener('pointerup', onPointerUp);
             window.removeEventListener('pointercancel', onPointerUp);
+            window.removeEventListener('scroll', updateRect);
             document.documentElement.removeEventListener('pointerleave', onLeave);
             document.removeEventListener('visibilitychange', onVisibility);
             canvas.removeEventListener('webglcontextlost', onLost);

@@ -84,7 +84,8 @@ function formatDayLabel(dateKey) {
 }
 
 const ASSIGNMENT_TONE = {
-  scheduled: 'bg-status-info-bg border-status-info-border text-status-info hover:bg-[#dfeff7]',
+  scheduled:
+    'bg-status-info-bg border-status-info-border text-status-info hover:bg-[#dfeff7] dark:hover:bg-[#1d344b]',
   started: 'bg-forest-50 border-forest-500/40 text-forest-900 hover:bg-forest-100/80',
   completed: 'bg-surface-subtle border-border-subtle text-charcoal-muted hover:bg-sage-100/60',
 }
@@ -287,7 +288,7 @@ export function SchedulePage() {
                 In progress
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-xs border border-amber-200 bg-amber-50" />
+                <span className="h-2.5 w-2.5 rounded-xs border border-amber-200 bg-amber-50 dark:border-amber-100" />
                 Travel buffer
               </span>
             </div>
@@ -344,7 +345,7 @@ export function SchedulePage() {
                         </div>
                       </div>
 
-                      <div className="relative bg-[linear-gradient(to_right,rgba(227,224,216,0.45)_1px,transparent_1px)] bg-[length:12.5%_100%]">
+                      <div className="relative bg-[linear-gradient(to_right,rgba(227,224,216,0.45)_1px,transparent_1px)] bg-[length:12.5%_100%] dark:bg-[linear-gradient(to_right,rgba(52,68,58,0.55)_1px,transparent_1px)]">
                         {slots.map((slot) => {
                           const sMin = getISTHourMinutes(slot.start_at) - TIMELINE_START_HOUR * 60
                           const eMin = getISTHourMinutes(slot.end_at) - TIMELINE_START_HOUR * 60
@@ -371,7 +372,7 @@ export function SchedulePage() {
                                   left: `${bufLeftPct}%`,
                                   width: `${bufWidthPct}%`,
                                 }}
-                                className="absolute top-2 bottom-2 rounded-md border border-dashed border-amber-300/80 bg-amber-50/70"
+                                className="absolute top-2 bottom-2 rounded-md border border-dashed border-amber-300/80 bg-amber-50/70 dark:border-[#8C691F]/80"
                               />
                               {/* Booked slot */}
                               <button

@@ -51,11 +51,11 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
   const role = user?.role || 'manager'
 
   return (
-    <div className="flex h-full flex-col bg-forest-900 text-white">
+    <div className="flex h-full flex-col bg-forest-900 text-white dark:border-r dark:border-[var(--dark-border-subtle)] dark:bg-[var(--dark-surface)] dark:text-[var(--dark-text-primary)]">
       {/* Brand identity header */}
       <div
         className={cn(
-          'flex h-16 shrink-0 items-center border-b border-white/10',
+          'flex h-16 shrink-0 items-center border-b border-white/10 dark:border-[var(--dark-border-subtle)]',
           collapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3.5',
         )}
       >
@@ -80,7 +80,7 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="cursor-pointer rounded-lg p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+            className="cursor-pointer rounded-lg p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white dark:text-[var(--dark-text-muted)] dark:hover:bg-[var(--dark-surface-hover)] dark:hover:text-[var(--dark-text-primary)] lg:hidden"
           >
             <IconX className="h-5 w-5" />
           </button>
@@ -89,7 +89,7 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
             type="button"
             onClick={onToggleCollapse}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden cursor-pointer rounded-lg p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white lg:flex"
+            className="hidden cursor-pointer rounded-lg p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white dark:text-[var(--dark-text-muted)] dark:hover:bg-[var(--dark-surface-hover)] dark:hover:text-[var(--dark-text-primary)] lg:flex"
           >
             {collapsed ? (
               <IconChevronRight className="h-4 w-4" />
@@ -111,7 +111,7 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
           return (
             <div key={group.label}>
               {!collapsed && (
-                <p className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-widest text-white/45 uppercase">
+                <p className="mb-1.5 px-2.5 text-[10px] font-semibold tracking-widest text-white/45 uppercase dark:text-[var(--dark-text-muted)]">
                   {group.label}
                 </p>
               )}
@@ -128,8 +128,8 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
                           'relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-all duration-150',
                           collapsed && 'justify-center px-2',
                           isActive
-                            ? 'bg-white/12 text-white shadow-xs ring-1 ring-white/10'
-                            : 'text-white/70 hover:bg-white/7 hover:text-white',
+                            ? 'bg-white/12 text-white shadow-xs ring-1 ring-white/10 dark:bg-[var(--dark-primary-soft)] dark:text-[var(--dark-primary)] dark:ring-[var(--dark-primary)]/20'
+                            : 'text-white/70 hover:bg-white/7 hover:text-white dark:text-[var(--dark-text-secondary)] dark:hover:bg-[var(--dark-surface-hover)] dark:hover:text-[var(--dark-text-primary)]',
                         )
                       }
                     >
@@ -138,7 +138,7 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
                           {isActive && !collapsed && (
                             <span
                               aria-hidden="true"
-                              className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-amber-400"
+                              className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-amber-400 dark:bg-[var(--dark-primary)]"
                             />
                           )}
                           <Icon className="h-4.5 w-4.5 shrink-0" />
@@ -166,14 +166,14 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
       </nav>
 
       {/* Signed-in user summary */}
-      <div className="shrink-0 border-t border-white/10 p-3">
+      <div className="shrink-0 border-t border-white/10 p-3 dark:border-[var(--dark-border-subtle)]">
         <div
           className={cn(
-            'flex items-center gap-2.5 rounded-lg bg-forest-950/50 p-2',
+            'flex items-center gap-2.5 rounded-lg bg-forest-950/50 p-2 dark:border dark:border-[var(--dark-border-subtle)] dark:bg-[var(--dark-bg-secondary)]',
             collapsed && 'justify-center',
           )}
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-forest-600 text-xs font-semibold text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-forest-600 text-xs font-semibold text-white dark:bg-[var(--dark-primary)] dark:text-[#071A11]">
             {(user?.full_name || 'D')
               .split(' ')
               .map((w) => w[0])
@@ -183,10 +183,10 @@ function SidebarContent({ collapsed, onToggleCollapse, onCloseMobile }) {
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-white">
+              <p className="truncate text-xs font-semibold text-white dark:text-[var(--dark-text-primary)]">
                 {user?.full_name || 'Staff User'}
               </p>
-              <p className="truncate text-[11px] text-white/60">
+              <p className="truncate text-[11px] text-white/60 dark:text-[var(--dark-text-muted)]">
                 {ROLE_LABELS[user?.role] || user?.role}
               </p>
             </div>
@@ -217,7 +217,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
           <div
-            className="anim-fade-in fixed inset-0 bg-forest-950/50 backdrop-blur-[1px]"
+            className="anim-fade-in fixed inset-0 bg-forest-950/50 backdrop-blur-[1px] dark:bg-black/65"
             onClick={onCloseMobile}
             aria-hidden="true"
           />

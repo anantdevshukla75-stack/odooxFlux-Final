@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
+import { useTheme } from '../../context/ThemeContext'
 import { JOB_STATUS_OPTIONS } from '../../constants/domain'
 import {
   formatAcres,
@@ -37,6 +38,7 @@ function isTodayIST(isoString) {
 export function JobsPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { isDark } = useTheme()
   const isOperator = user?.role === 'operator'
   const [bucket, setBucket] = useState('active') // 'active' | 'today' | 'upcoming' | 'all'
   const [statusFilter, setStatusFilter] = useState('')
@@ -147,11 +149,11 @@ export function JobsPage() {
               <GlareHover
                 mode="follow"
                 variant="sheen"
-                glareColor="#296b4f"
-                glareOpacity={0.09}
-                glareSize={42}
-                softness={0.85}
-                blendMode="normal"
+                glareColor={isDark ? '#4ADE80' : '#296b4f'}
+                glareOpacity={isDark ? 0.22 : 0.22}
+                glareSize={52}
+                softness={0.72}
+                blendMode={isDark ? 'screen' : 'normal'}
                 borderRadius="0.75rem"
                 borderColor="var(--color-border-subtle)"
                 background="var(--color-surface)"

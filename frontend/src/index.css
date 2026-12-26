@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "./animations/motion.css";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   /* Brand — Deep Forest Green */
   --color-forest-950: #0b2219;
@@ -119,7 +121,153 @@
   font-family: var(--font-hindi);
 }
 
+/* ============================================================================
+   Premium Dark Mode — Midnight Forest + Deep Slate + Fresh Emerald
+   All rules below are strictly scoped to [data-theme="dark"].
+   Light mode remains completely untouched above.
+   ============================================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Centralized Dark Theme Tokens */
+  --dark-bg-primary: #111A17;
+  --dark-bg-secondary: #151F1A;
+  --dark-surface: #1B2722;
+  --dark-surface-elevated: #26352D;
+  --dark-surface-hover: #2D3D33;
+  --dark-border: #34443A;
+  --dark-border-subtle: #29372F;
+  --dark-text-primary: #E8EFE9;
+  --dark-text-secondary: #A4B5A9;
+  --dark-text-muted: #7F9285;
+  --dark-primary: #4ADE80;
+  --dark-primary-hover: #65E895;
+  --dark-primary-soft: #183D2A;
+  --dark-success: #4ADE80;
+  --dark-warning: #FBBF24;
+  --dark-danger: #F87171;
+  --dark-info: #60A5FA;
+
+  /* Surfaces & Neutrals */
+  --color-canvas: var(--dark-bg-primary);
+  --color-surface: var(--dark-surface);
+  --color-surface-subtle: var(--dark-surface-elevated);
+  --color-border-subtle: var(--dark-border-subtle);
+  --color-border-strong: var(--dark-border);
+  --color-charcoal: var(--dark-text-primary);
+  --color-charcoal-muted: var(--dark-text-secondary);
+  --color-charcoal-subtle: var(--dark-text-muted);
+
+  /* Brand — Fresh Emerald accents on Midnight Forest */
+  --color-forest-950: #0B120F;
+  --color-forest-900: #86EFAC;
+  --color-forest-800: var(--dark-primary);
+  --color-forest-700: var(--dark-primary-hover);
+  --color-forest-600: var(--dark-primary);
+  --color-forest-500: #39B96D;
+  --color-forest-100: #224B34;
+  --color-forest-50: var(--dark-primary-soft);
+
+  /* Secondary — Deep Slate Sage */
+  --color-sage-200: var(--dark-border);
+  --color-sage-100: var(--dark-surface-elevated);
+  --color-sage-50: var(--dark-bg-secondary);
+
+  /* Accent — Harvest Amber */
+  --color-amber-700: var(--dark-warning);
+  --color-amber-600: #F59E0B;
+  --color-amber-500: var(--dark-warning);
+  --color-amber-100: #4A3814;
+  --color-amber-50: #282010;
+
+  /* Semantic Status Colors */
+  --color-status-danger: var(--dark-danger);
+  --color-status-danger-bg: #2B1717;
+  --color-status-danger-border: #5A2A2A;
+  --color-status-info: var(--dark-info);
+  --color-status-info-bg: #152536;
+  --color-status-info-border: #264566;
+
+  /* Restrained Dark Shadows */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.22);
+  --shadow-card-hover: 0 8px 20px -4px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.26);
+  --shadow-dropdown: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 24px 56px -12px rgba(0, 0, 0, 0.72), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #34443A;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #465B4E;
+}
+
+/* Native date/time/select icons & focus ring contrast in dark mode */
+[data-theme="dark"] select,
+[data-theme="dark"] input,
+[data-theme="dark"] textarea {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--dark-primary) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* Smooth circular View Transition when toggling themes (compositor-driven) */
+html.theme-vt::view-transition-old(root),
+html.theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.theme-vt::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.theme-vt::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Synchronized fallback transition for browsers without View Transitions API */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition:
+    background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    fill 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transitioning *,
+  html.theme-transitioning *::before,
+  html.theme-transitioning *::after {
+    transition: none !important;
+  }
+}
+
 @media print {
+  [data-theme="dark"] {
+    color-scheme: light;
+    --color-canvas: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-subtle: #f2f0ea;
+    --color-border-subtle: #d4d4d4;
+    --color-border-strong: #a3a3a3;
+    --color-charcoal: #1e2420;
+    --color-charcoal-muted: #525d56;
+    --color-charcoal-subtle: #737e76;
+    --color-forest-900: #113024;
+    --color-forest-800: #184231;
+    --color-forest-700: #1f543e;
+    --color-status-danger: #b42318;
+  }
+
   aside,
   header,
   nav,

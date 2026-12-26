@@ -3,12 +3,14 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useAuth } from '../../context/AuthContext'
+import { useTheme } from '../../context/ThemeContext'
 import { useToast } from '../../context/ToastContext'
 import { canAccessPath, getDefaultRouteForRole } from '../../utils/roleRoutes'
 import { loginSchema } from '../../utils/schemas'
 import { Button } from '../../components/ui/Button'
 import { FormField, Input } from '../../components/ui/Input'
 import { PageLoader } from '../../components/common/StateViews'
+import { ThemeToggle } from '../../components/common/ThemeToggle'
 import {
   IconAlertCircle,
   IconEye,
@@ -29,6 +31,7 @@ export function LoginPage() {
     login,
     clearSessionNotice,
   } = useAuth()
+  const { isDark } = useTheme()
   const toast = useToast()
   const navigate = useNavigate()
   const location = useLocation()
@@ -103,18 +106,19 @@ export function LoginPage() {
         {/* Interactive WebGL liquid background reacting to cursor movement & clicks */}
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           <LiquidChrome
-            color="#358f64"
+            color={isDark ? '#1e6e46' : '#358f64'}
             speed={0.18}
             amplitude={0.28}
             frequencyX={2.8}
             frequencyY={2.8}
-            detail={4}
+            detail={3}
             roughness={0.32}
-            exposure={0.78}
+            exposure={isDark ? 0.65 : 0.78}
             interactive={true}
             rippleStrength={1.15}
             rippleSize={1}
             tilt={1}
+            maxDevicePixelRatio={1}
             className="h-full w-full"
           />
           {/* Subtle forest scrim so white foreground typography stays high-contrast */}
@@ -163,6 +167,11 @@ export function LoginPage() {
 
       {/* Right sign-in panel */}
       <div className="relative flex flex-col items-center justify-center overflow-hidden bg-canvas px-4 py-10 sm:px-6 lg:col-span-7">
+        {/* Compact theme toggle */}
+        <div className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6">
+          <ThemeToggle />
+        </div>
+
         {/* Interactive Canvas grid background reacting to cursor movement & clicks */}
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           <ShapeGrid
@@ -171,13 +180,13 @@ export function LoginPage() {
             lineWidth={1}
             direction="diagonal"
             speed={0.35}
-            lineColor="#dcd8cc"
-            hoverColor="#1f543e"
-            hoverFillColor="#296b4f"
-            fillOpacity={0.12}
+            lineColor={isDark ? '#29372F' : '#dcd8cc'}
+            hoverColor={isDark ? '#4ADE80' : '#1f543e'}
+            hoverFillColor={isDark ? '#183D2A' : '#296b4f'}
+            fillOpacity={isDark ? 0.35 : 0.12}
             radius={1.6}
             trail={0.65}
-            glow={0.15}
+            glow={isDark ? 0.25 : 0.15}
             fade={0.75}
             clickCascade={true}
             intro={true}
@@ -188,11 +197,13 @@ export function LoginPage() {
         <div className="relative z-10 w-full max-w-md">
           {/* Mobile brand header */}
           <div className="mb-6 flex justify-center lg:hidden">
-            <img
-              src={brandLogo}
-              alt="Dharti Agri Rentals — Indore Operations Console"
-              className="h-20 w-auto object-contain mix-blend-multiply"
-            />
+            <div className="dark:rounded-2xl dark:bg-white dark:px-4 dark:py-2 dark:shadow-md">
+              <img
+                src={brandLogo}
+                alt="Dharti Agri Rentals — Indore Operations Console"
+                className="h-20 w-auto object-contain mix-blend-multiply dark:mix-blend-normal"
+              />
+            </div>
           </div>
 
           <div className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-[var(--shadow-card)] sm:p-8">

@@ -344,12 +344,18 @@ export default function ShapeGrid({
             cascadeHue: 0
         };
 
+        let cachedRect = null;
+        const updateRect = () => {
+            cachedRect = container.getBoundingClientRect();
+        };
+
         const resize = () => {
             const s = settingsRef.current;
+            updateRect();
             const width = Math.max(1, container.clientWidth);
             const height = Math.max(1, container.clientHeight);
             const view = viewFor(s.tiltX, s.tiltY, width, height, s.cellSize);
-            let ratio = s.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
+            let ratio = s.dpr ?? Math.min(window.devicePixelRatio || 1, 1.5);
             const pixels = view.width * view.height * ratio * ratio;
             if (pixels > MAX_PIXELS) ratio *= Math.sqrt(MAX_PIXELS / pixels);
             state.width = width;
@@ -653,7 +659,7 @@ export default function ShapeGrid({
         };
 
         const pointFrom = event => {
-            const rect = container.getBoundingClientRect();
+            const rect = cachedRect || container.getBoundingClientRect();
             const x = event.clientX - rect.left;
             const y = event.clientY - rect.top;
             if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
@@ -712,6 +718,7 @@ export default function ShapeGrid({
 
         window.addEventListener('pointermove', onMove, { passive: true });
         window.addEventListener('pointerdown', onDown, { passive: true });
+        window.addEventListener('scroll', updateRect, { passive: true });
         document.documentElement.addEventListener('pointerleave', onLeave);
         window.addEventListener('blur', onLeave);
 
@@ -733,6 +740,7 @@ export default function ShapeGrid({
             visibility.disconnect();
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerdown', onDown);
+            window.removeEventListener('scroll', updateRect);
             document.documentElement.removeEventListener('pointerleave', onLeave);
             window.removeEventListener('blur', onLeave);
             engineRef.current = null;

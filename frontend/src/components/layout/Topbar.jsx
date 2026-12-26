@@ -10,6 +10,7 @@ import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { Dropdown, DropdownItem } from '../ui/Dropdown'
 import { Breadcrumb } from '../common/Breadcrumb'
+import { ThemeToggle } from '../common/ThemeToggle'
 import { useAuth } from '../../context/AuthContext'
 import { isMockMode } from '../../services/apiClient'
 import { ROLE_LABELS } from '../../constants/domain'
@@ -60,7 +61,7 @@ export function Topbar({ onOpenMobile }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface/95 px-4 backdrop-blur-xs sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface/98 px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -85,6 +86,8 @@ export function Topbar({ onOpenMobile }) {
           <IconClock className="h-3.5 w-3.5" />
           <span>{formatTodayIST()} · IST</span>
         </div>
+
+        <ThemeToggle />
 
         {hasRole('admin', 'manager') && (
           <Link to="/bookings/new">

@@ -34,7 +34,7 @@ export function Tooltip({ content, side = 'top', children, className }) {
           id={tooltipId}
           role="tooltip"
           className={cn(
-            'anim-fade-in pointer-events-none absolute z-50 rounded-md bg-forest-950 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-white shadow-md',
+            'anim-fade-in pointer-events-none absolute z-50 rounded-md bg-forest-950 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-white shadow-md dark:border dark:border-[var(--dark-border)] dark:bg-[var(--dark-surface-elevated)] dark:text-[var(--dark-text-primary)]',
             posClass,
           )}
         >
