@@ -6,7 +6,9 @@ from sqlmodel import Session, select
 
 from app.api.deps import get_current_user, require_roles
 from app.db.session import get_session
+from app.models.farmer import Farmer
 from app.models.invoice import Invoice, InvoiceItem, Payment
+from app.models.reporting import AuditLog
 from app.models.user import User, UserRole
 from app.schemas.common import Page, PaginationDep
 from app.schemas.invoice import (
@@ -17,6 +19,7 @@ from app.schemas.invoice import (
     PaymentCreate,
     PaymentRead,
     ReminderCreate,
+    ReminderEntry,
     ReminderLogged,
 )
 from app.services import billing_service
@@ -81,7 +84,8 @@ def get_invoice(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    """Invoice detail with line items and payment history (any staff user)."""
+    """Invoice detail with farmer name, line items, payment history and the
+    reminder copy-log (any staff user)."""
     invoice = billing_service.get_invoice_or_404(session, invoice_id)
     items = session.exec(
         select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
@@ -91,9 +95,30 @@ def get_invoice(
         .where(Payment.invoice_id == invoice.id)
         .order_by(Payment.paid_at)
     ).all()
+    farmer = session.get(Farmer, invoice.farmer_id)
+    reminder_rows = session.exec(
+        select(AuditLog)
+        .where(
+            AuditLog.entity_type == "invoice",
+            AuditLog.entity_id == invoice.id,
+            AuditLog.action == "update",
+        )
+        .order_by(AuditLog.created_at.desc())
+    ).all()
     detail = InvoiceDetail.model_validate(invoice)
+    detail.farmer_name = farmer.full_name if farmer else ""
     detail.items = [InvoiceItemRead.model_validate(i) for i in items]
     detail.payments = [PaymentRead.model_validate(p) for p in payments]
+    detail.reminders = [
+        ReminderEntry(
+            message=row.after_data.get("reminder_message", "") if row.after_data else "",
+            method=row.after_data.get("method") if row.after_data else None,
+            created_at=row.created_at,
+            actor_user_id=row.actor_user_id,
+        )
+        for row in reminder_rows
+        if row.after_data and "reminder_message" in row.after_data
+    ]
     return detail
 
 

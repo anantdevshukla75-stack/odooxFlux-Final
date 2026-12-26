@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from app.schemas.common import DecimalAsNumber
 
@@ -28,10 +28,25 @@ class PaymentCreate(BaseModel):
 
 class ReminderCreate(BaseModel):
     """Staff logs that a Hindi reminder was copied/sent. Delivery is NEVER
-    implied by the backend generating text (AGENT.md 1.4)."""
+    implied by the backend generating text (AGENT.md 1.4).
 
-    message: str = Field(min_length=1, max_length=1000)
+    The already-deployed frontend sends {channel, message_preview}; those are
+    accepted as aliases so both shapes work without a frontend redeploy."""
+
+    message: str | None = Field(default=None, max_length=1000)
     method: str | None = Field(default=None, max_length=40)
+    channel: str | None = Field(default=None, max_length=40)
+    message_preview: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _merge_aliases(self) -> "ReminderCreate":
+        if not self.message and self.message_preview:
+            self.message = self.message_preview
+        if not self.method and self.channel:
+            self.method = self.channel
+        if not self.message or not self.message.strip():
+            raise ValueError("message (or message_preview) is required")
+        return self
 
 
 class InvoiceItemRead(BaseModel):
@@ -83,9 +98,20 @@ class InvoiceRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ReminderEntry(BaseModel):
+    """One logged reminder (copy/send action recorded by staff)."""
+
+    message: str
+    method: str | None
+    created_at: datetime
+    actor_user_id: uuid.UUID | None
+
+
 class InvoiceDetail(InvoiceRead):
+    farmer_name: str = ""
     items: list[InvoiceItemRead] = Field(default_factory=list)
     payments: list[PaymentRead] = Field(default_factory=list)
+    reminders: list[ReminderEntry] = Field(default_factory=list)
 
 
 class ReminderLogged(BaseModel):

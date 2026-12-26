@@ -1,7 +1,9 @@
 import uuid
-from typing import Literal
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 from pydantic import BaseModel, Field
+from typing import Literal
 
 from app.schemas.common import DecimalAsNumber
 
@@ -49,3 +51,44 @@ class MachinePerformance(BaseModel):
     # P1 diesel/maintenance modules are not built yet - cost coverage stays
     # explicitly incomplete rather than silently zero (PLAN.md 5.13).
     running_cost: None = None
+
+
+class RevenuePoint(BaseModel):
+    date: date
+    revenue: DecimalAsNumber
+    collections: DecimalAsNumber
+
+
+class RevenueReport(BaseModel):
+    from_date: date
+    to_date: date
+    totals_revenue: DecimalAsNumber
+    totals_collections: DecimalAsNumber
+    points: list[RevenuePoint]
+
+
+class BookingOperationsReport(BaseModel):
+    from_date: date
+    to_date: date
+    bookings_created: int
+    bookings_completed: int
+    bookings_cancelled: int
+    bookings_rejected: int
+    active_queue_count: int
+    completion_rate_pct: int
+
+
+class OperatorHoursRow(BaseModel):
+    operator_id: uuid.UUID
+    full_name: str
+    hours_worked: DecimalAsNumber
+    jobs_completed: int
+    pay_records: int
+    pay_amount_total: DecimalAsNumber
+    pay_amount_paid: DecimalAsNumber
+
+
+class OperatorHoursReport(BaseModel):
+    from_date: date
+    to_date: date
+    operators: list[OperatorHoursRow]
