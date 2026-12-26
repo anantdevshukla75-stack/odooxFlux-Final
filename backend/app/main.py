@@ -20,3 +20,7 @@ app.add_middleware(
 @app.get("/health", tags=["Health"])
 def health_check():
     return {"status": "ok", "service": settings.app_name}
+
+from app.api.v1.router import api_router
+
+app.include_router(api_router, prefix=settings.api_v1_prefix)
