@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { fleetApi } from '../../services/fleetApi'
 import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
@@ -21,6 +22,7 @@ import { EmptyState, ErrorState, LoadingRows } from '../../components/common/Sta
 import { IconAlertTriangle, IconPlus, IconTractor } from '../../components/ui/Icons'
 
 export function MachinesPage() {
+  const navigate = useNavigate()
   const toast = useToast()
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -182,7 +184,7 @@ export function MachinesPage() {
             </TableHead>
             <tbody>
               {machines.data.map((m) => (
-                <Tr key={m.id}>
+                <Tr key={m.id} onClick={() => navigate(`/machines/${m.id}`)}>
                   <Td>
                     <p className="font-semibold text-charcoal">{m.name}</p>
                     <p className="text-xs text-charcoal-subtle">
@@ -221,7 +223,8 @@ export function MachinesPage() {
                     <Button
                       variant="outline"
                       size="xs"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation()
                         setEditing(m)
                         setEditStatus(m.status)
                         setEditMeter(String(m.current_meter_hours))

@@ -4,7 +4,7 @@ import { farmerApi } from '../../services/farmerApi'
 import { useAsync } from '../../hooks/useAsync'
 import { useToast } from '../../context/ToastContext'
 import { isPositiveNumber } from '../../utils/validation'
-import { formatAcres, formatDate, formatINR } from '../../utils/format'
+import { formatAcres, formatDate, formatDateTime, formatINR } from '../../utils/format'
 import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button'
 import { StatusBadge } from '../../components/ui/Badge'
 import { FormField, Input, Select, Textarea } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
+import { Drawer } from '../../components/ui/Drawer'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
 import { EmptyState, ErrorState, PageLoader } from '../../components/common/StateViews'
 import {
@@ -31,6 +32,7 @@ export function FarmerDetailPage() {
   const villages = useAsync(() => farmerApi.listVillages(), [])
 
   const [showFieldModal, setShowFieldModal] = useState(false)
+  const [viewingField, setViewingField] = useState(null)
   const [editingField, setEditingField] = useState(null)
   const [fieldForm, setFieldForm] = useState({
     name: '',
@@ -240,7 +242,7 @@ export function FarmerDetailPage() {
             </TableHead>
             <tbody>
               {farmer.fields.map((fld) => (
-                <Tr key={fld.id}>
+                <Tr key={fld.id} onClick={() => setViewingField(fld)}>
                   <Td className="font-semibold text-charcoal">{fld.name}</Td>
                   <Td className="text-charcoal-muted">{fld.village_name || '—'}</Td>
                   <Td align="right" className="font-semibold tabular-nums">
@@ -253,7 +255,10 @@ export function FarmerDetailPage() {
                     <Button
                       variant="ghost"
                       size="xs"
-                      onClick={() => openEditField(fld)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openEditField(fld)
+                      }}
                     >
                       Edit
                     </Button>
@@ -323,6 +328,69 @@ export function FarmerDetailPage() {
           )}
         </Card>
       </div>
+
+      {/* Field Details Drawer */}
+      <Drawer
+        open={Boolean(viewingField)}
+        onClose={() => setViewingField(null)}
+        title={viewingField?.name || 'Field Details'}
+        description={`Normalized area stored in acres · ${viewingField?.village_name || ''}`}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setViewingField(null)}>
+              Close
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                const target = viewingField
+                setViewingField(null)
+                openEditField(target)
+              }}
+            >
+              <IconEdit className="h-3.5 w-3.5" />
+              Edit Field
+            </Button>
+          </>
+        }
+      >
+        {viewingField && (
+          <dl className="space-y-4 text-sm">
+            <div className="rounded-xl border border-forest-100 bg-forest-50 p-4">
+              <dt className="text-xs font-medium text-forest-800/80">Normalized Area</dt>
+              <dd className="mt-1 font-display text-2xl font-bold text-forest-900 tabular-nums">
+                {formatAcres(viewingField.area_acres)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-charcoal-subtle">Village</dt>
+              <dd className="mt-0.5 font-semibold text-charcoal">
+                {viewingField.village_name || '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-charcoal-subtle">Landmark / Directions</dt>
+              <dd className="mt-0.5 text-charcoal-muted">
+                {viewingField.location_note || 'No landmark notes added.'}
+              </dd>
+            </div>
+            <div className="grid grid-cols-2 gap-3 border-t border-border-subtle pt-4 text-xs">
+              <div>
+                <dt className="text-charcoal-subtle">Created</dt>
+                <dd className="mt-0.5 text-charcoal-muted">
+                  {formatDateTime(viewingField.created_at)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-charcoal-subtle">Last updated</dt>
+                <dd className="mt-0.5 text-charcoal-muted">
+                  {formatDateTime(viewingField.updated_at)}
+                </dd>
+              </div>
+            </div>
+          </dl>
+        )}
+      </Drawer>
 
       {/* Add/Edit Field Modal */}
       <Modal

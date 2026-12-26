@@ -10,11 +10,15 @@ import { PageTransition } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
-import { FormField, Input, Select, Textarea } from '../../components/ui/Input'
+import { FormField, Input, SearchInput, Select, Textarea } from '../../components/ui/Input'
+import { FormGrid } from '../../components/ui/FormLayout'
 import { Modal } from '../../components/ui/Modal'
+import { Pagination } from '../../components/ui/Pagination'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
 import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
-import { IconPlus, IconSearch, IconUsers } from '../../components/ui/Icons'
+import { IconPlus, IconUsers } from '../../components/ui/Icons'
+
+const PAGE_LIMIT = 20
 
 export function FarmersPage() {
   const navigate = useNavigate()
@@ -22,6 +26,7 @@ export function FarmersPage() {
 
   const [search, setSearch] = useState('')
   const [villageFilter, setVillageFilter] = useState('')
+  const [offset, setOffset] = useState(0)
   const debouncedSearch = useDebounce(search, 250)
 
   const [showCreate, setShowCreate] = useState(false)
@@ -37,16 +42,20 @@ export function FarmersPage() {
   const [formErrors, setFormErrors] = useState({})
   const [saving, setSaving] = useState(false)
 
+  const [showVillageModal, setShowVillageModal] = useState(false)
+  const [villageName, setVillageName] = useState('')
+  const [villageDistrict, setVillageDistrict] = useState('Indore')
+
   const villages = useAsync(() => farmerApi.listVillages(), [])
   const farmers = useAsync(
     () =>
       farmerApi.listFarmers({
         search: debouncedSearch || undefined,
         village_id: villageFilter || undefined,
-        limit: 100,
-        offset: 0,
+        limit: PAGE_LIMIT,
+        offset,
       }),
-    [debouncedSearch, villageFilter],
+    [debouncedSearch, villageFilter, offset],
   )
 
   const openCreate = () => {
@@ -95,33 +104,78 @@ export function FarmersPage() {
     }
   }
 
+  const handleAddVillage = async (e) => {
+    e.preventDefault()
+    if (!villageName.trim()) {
+      toast.error('Village name is required.')
+      return
+    }
+    setSaving(true)
+    try {
+      const created = await farmerApi.createVillage({
+        name: villageName.trim(),
+        district: villageDistrict.trim() || 'Indore',
+        state: 'Madhya Pradesh',
+      })
+      toast.success(`${created.name} added to villages list.`)
+      setShowVillageModal(false)
+      setVillageName('')
+      villages.refetch()
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <PageTransition>
       <PageHeader
         title="Farmers & Fields"
         description="Search farmer records by name or phone number, manage village profiles, and store field area in acres."
         actions={
-          <Button size="sm" onClick={openCreate}>
-            <IconPlus className="h-4 w-4" />
-            Add Farmer
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setVillageName('')
+                setVillageDistrict('Indore')
+                setShowVillageModal(true)
+              }}
+            >
+              <IconPlus className="h-4 w-4" />
+              Add Village
+            </Button>
+            <Button size="sm" onClick={openCreate}>
+              <IconPlus className="h-4 w-4" />
+              Add Farmer
+            </Button>
+          </>
         }
       />
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-border-subtle p-4 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <IconSearch className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-charcoal-subtle" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by farmer name or phone…"
-              className="pl-9"
-            />
-          </div>
+          <SearchInput
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setOffset(0)
+            }}
+            onClear={() => {
+              setSearch('')
+              setOffset(0)
+            }}
+            placeholder="Search by farmer name or phone…"
+            className="flex-1"
+          />
           <Select
             value={villageFilter}
-            onChange={(e) => setVillageFilter(e.target.value)}
+            onChange={(e) => {
+              setVillageFilter(e.target.value)
+              setOffset(0)
+            }}
             className="sm:w-52"
             aria-label="Filter by village"
           >
@@ -157,48 +211,58 @@ export function FarmersPage() {
             }
           />
         ) : (
-          <TableContainer>
-            <TableHead>
-              <tr>
-                <Th>Farmer</Th>
-                <Th>Village</Th>
-                <Th align="right">Fields</Th>
-                <Th align="right">Total Area</Th>
-                <Th align="right">Outstanding</Th>
-              </tr>
-            </TableHead>
-            <tbody>
-              {farmers.data.map((f) => (
-                <Tr key={f.id} onClick={() => navigate(`/farmers/${f.id}`)}>
-                  <Td>
-                    <p className="font-semibold text-charcoal">{f.full_name}</p>
-                    <p className="font-mono text-xs text-charcoal-subtle">{f.phone}</p>
-                  </Td>
-                  <Td className="text-charcoal-muted">{f.village_name || '—'}</Td>
-                  <Td align="right" className="tabular-nums">
-                    {f.field_count ?? 0}
-                  </Td>
-                  <Td align="right" className="font-medium tabular-nums">
-                    {formatAcres(f.total_acres)}
-                  </Td>
-                  <Td align="right">
-                    <span
-                      className={
-                        Number(f.outstanding_balance) > 0
-                          ? 'font-semibold text-status-danger tabular-nums'
-                          : 'text-charcoal-subtle tabular-nums'
-                      }
-                    >
-                      {formatINR(f.outstanding_balance)}
-                    </span>
-                  </Td>
-                </Tr>
-              ))}
-            </tbody>
-          </TableContainer>
+          <>
+            <TableContainer>
+              <TableHead>
+                <tr>
+                  <Th>Farmer</Th>
+                  <Th>Village</Th>
+                  <Th align="right">Fields</Th>
+                  <Th align="right">Total Area</Th>
+                  <Th align="right">Outstanding</Th>
+                </tr>
+              </TableHead>
+              <tbody>
+                {farmers.data.map((f) => (
+                  <Tr key={f.id} onClick={() => navigate(`/farmers/${f.id}`)}>
+                    <Td>
+                      <p className="font-semibold text-charcoal">{f.full_name}</p>
+                      <p className="font-mono text-xs text-charcoal-subtle">{f.phone}</p>
+                    </Td>
+                    <Td className="text-charcoal-muted">{f.village_name || '—'}</Td>
+                    <Td align="right" className="tabular-nums">
+                      {f.field_count ?? 0}
+                    </Td>
+                    <Td align="right" className="font-medium tabular-nums">
+                      {formatAcres(f.total_acres)}
+                    </Td>
+                    <Td align="right">
+                      <span
+                        className={
+                          Number(f.outstanding_balance) > 0
+                            ? 'font-semibold text-status-danger tabular-nums'
+                            : 'text-charcoal-subtle tabular-nums'
+                        }
+                      >
+                        {formatINR(f.outstanding_balance)}
+                      </span>
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </TableContainer>
+
+            <Pagination
+              offset={offset}
+              limit={PAGE_LIMIT}
+              count={farmers.data.length}
+              onChange={setOffset}
+            />
+          </>
         )}
       </Card>
 
+      {/* Register Farmer Modal */}
       <Modal
         open={showCreate}
         onClose={() => setShowCreate(false)}
@@ -225,7 +289,7 @@ export function FarmersPage() {
             />
           </FormField>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormGrid>
             <FormField label="Phone number" htmlFor="farmer-phone" required error={formErrors.phone}>
               <Input
                 id="farmer-phone"
@@ -246,9 +310,9 @@ export function FarmersPage() {
                 placeholder="Optional"
               />
             </FormField>
-          </div>
+          </FormGrid>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormGrid>
             <FormField label="Village" htmlFor="farmer-village" required error={formErrors.village_id}>
               <Select
                 id="farmer-village"
@@ -273,7 +337,7 @@ export function FarmersPage() {
                 <option value="en">English</option>
               </Select>
             </FormField>
-          </div>
+          </FormGrid>
 
           <FormField label="Address / Landmark" htmlFor="farmer-address">
             <Input
@@ -291,6 +355,44 @@ export function FarmersPage() {
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               placeholder="Slot preferences, payment habits, group cluster…"
               rows={2}
+            />
+          </FormField>
+        </form>
+      </Modal>
+
+      {/* Add Village Modal */}
+      <Modal
+        open={showVillageModal}
+        onClose={() => setShowVillageModal(false)}
+        title="Add Village"
+        description="Add a service village in Indore or surrounding district."
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setShowVillageModal(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" type="submit" form="add-village-form" loading={saving}>
+              Save Village
+            </Button>
+          </>
+        }
+      >
+        <form id="add-village-form" onSubmit={handleAddVillage} className="space-y-4">
+          <FormField label="Village name" htmlFor="vil-name" required>
+            <Input
+              id="vil-name"
+              value={villageName}
+              onChange={(e) => setVillageName(e.target.value)}
+              placeholder="e.g. Rau"
+            />
+          </FormField>
+          <FormField label="District" htmlFor="vil-district">
+            <Input
+              id="vil-district"
+              value={villageDistrict}
+              onChange={(e) => setVillageDistrict(e.target.value)}
+              placeholder="Indore"
             />
           </FormField>
         </form>

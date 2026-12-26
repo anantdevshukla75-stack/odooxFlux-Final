@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { dashboardApi } from '../../services/dashboardApi'
 import { bookingApi } from '../../services/bookingApi'
+import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
 import { PageTransition, AnimatedMount } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -11,8 +12,13 @@ import { Tabs } from '../../components/ui/Tabs'
 import { StatusBadge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { TableContainer, TableHead, Td, Th, Tr } from '../../components/ui/Table'
-import { EmptyState, ErrorState, LoadingRows } from '../../components/common/StateViews'
-import { formatAcres, formatINR, formatTimeRange } from '../../utils/format'
+import {
+  EmptyState,
+  ErrorState,
+  LoadingRows,
+  StatCardSkeleton,
+} from '../../components/common/StateViews'
+import { formatAcres, formatHours, formatINR, formatTimeRange } from '../../utils/format'
 import {
   IconAlertTriangle,
   IconArrowRight,
@@ -20,6 +26,7 @@ import {
   IconGauge,
   IconInfo,
   IconMapPin,
+  IconPlayCircle,
   IconPlus,
   IconReceipt,
   IconRupee,
@@ -38,6 +45,7 @@ export function DashboardPage() {
 
   const summary = useAsync(() => dashboardApi.getSummary({ period }), [period])
   const queue = useAsync(() => bookingApi.getQueue(), [])
+  const activeJobs = useAsync(() => jobApi.listJobs({ status: 'in_progress' }), [])
   const villageDues = useAsync(() => dashboardApi.getVillageDues(), [])
   const machinePerf = useAsync(() => dashboardApi.getMachinePerformance(), [])
 
@@ -51,7 +59,7 @@ export function DashboardPage() {
     <PageTransition>
       <PageHeader
         title="Operations Dashboard"
-        description="Live overview of bookings, fleet readiness, billable revenue, and village collections."
+        description="Live overview of bookings, active field jobs, fleet availability, billable revenue, and village dues."
         actions={
           <>
             <Tabs items={PERIOD_OPTIONS} active={period} onChange={setPeriod} />
@@ -73,42 +81,46 @@ export function DashboardPage() {
         />
       ) : (
         <>
-          {/* KPI strip — restrained, crisp, high-signal */}
+          {/* KPI strip */}
           <AnimatedMount>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatCard
-                label={`Billed Revenue (${period})`}
-                value={summary.loading ? '—' : formatINR(s?.revenue)}
-                subtext="Issued invoices · No GST"
-                icon={IconRupee}
-                tone="forest"
-              />
-              <StatCard
-                label={`Collections (${period})`}
-                value={summary.loading ? '—' : formatINR(s?.collections)}
-                subtext="Cash & manual UPI entries"
-                icon={IconReceipt}
-                tone="info"
-              />
-              <StatCard
-                label="Outstanding Dues"
-                value={summary.loading ? '—' : formatINR(s?.outstanding_dues)}
-                subtext={
-                  s?.overdue_invoices_count
-                    ? `${s.overdue_invoices_count} overdue invoice(s)`
-                    : 'All issued invoices current'
-                }
-                icon={IconAlertTriangle}
-                tone={s?.overdue_invoices_count ? 'danger' : 'amber'}
-              />
-              <StatCard
-                label="Machine Utilization"
-                value={summary.loading ? '—' : `${s?.utilization_pct ?? 0}%`}
-                subtext={s?.utilization_basis || 'Active vs total fleet'}
-                icon={IconGauge}
-                tone="neutral"
-              />
-            </div>
+            {summary.loading ? (
+              <StatCardSkeleton count={4} />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard
+                  label={`Billed Revenue (${period})`}
+                  value={formatINR(s?.revenue)}
+                  subtext="Issued invoices · No GST"
+                  icon={IconRupee}
+                  tone="forest"
+                />
+                <StatCard
+                  label={`Collections (${period})`}
+                  value={formatINR(s?.collections)}
+                  subtext="Cash & manual UPI entries"
+                  icon={IconReceipt}
+                  tone="info"
+                />
+                <StatCard
+                  label="Outstanding Dues"
+                  value={formatINR(s?.outstanding_dues)}
+                  subtext={
+                    s?.overdue_invoices_count
+                      ? `${s.overdue_invoices_count} overdue invoice(s)`
+                      : 'All issued invoices current'
+                  }
+                  icon={IconAlertTriangle}
+                  tone={s?.overdue_invoices_count ? 'danger' : 'amber'}
+                />
+                <StatCard
+                  label="Machine Utilization"
+                  value={`${s?.utilization_pct ?? 0}%`}
+                  subtext={s?.utilization_basis || 'Active vs total fleet'}
+                  icon={IconGauge}
+                  tone="neutral"
+                />
+              </div>
+            )}
           </AnimatedMount>
 
           {/* Compact operational counters */}
@@ -116,7 +128,7 @@ export function DashboardPage() {
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Link
                 to="/bookings"
-                className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3 transition-colors hover:border-forest-600/40"
+                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
               >
                 <div>
                   <p className="text-[11px] font-medium text-charcoal-subtle">Pending Queue</p>
@@ -128,7 +140,7 @@ export function DashboardPage() {
               </Link>
               <Link
                 to="/jobs"
-                className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3 transition-colors hover:border-forest-600/40"
+                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
               >
                 <div>
                   <p className="text-[11px] font-medium text-charcoal-subtle">Active Jobs</p>
@@ -140,7 +152,7 @@ export function DashboardPage() {
               </Link>
               <Link
                 to="/machines"
-                className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3 transition-colors hover:border-forest-600/40"
+                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
               >
                 <div>
                   <p className="text-[11px] font-medium text-charcoal-subtle">Fleet Down</p>
@@ -152,7 +164,7 @@ export function DashboardPage() {
               </Link>
               <Link
                 to="/farmers"
-                className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3 transition-colors hover:border-forest-600/40"
+                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
               >
                 <div>
                   <p className="text-[11px] font-medium text-charcoal-subtle">Registered Area</p>
@@ -165,10 +177,9 @@ export function DashboardPage() {
             </div>
           </AnimatedMount>
 
-          {/* Main grid: Queue + Village Dues */}
+          {/* Main grid: Recent Queue + Outstanding Payments */}
           <AnimatedMount delay={2}>
             <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-              {/* Fair Booking Queue */}
               <Card className="lg:col-span-8">
                 <CardHeader
                   title="Priority Booking Queue"
@@ -207,10 +218,7 @@ export function DashboardPage() {
                     </TableHead>
                     <tbody>
                       {queue.data.slice(0, 5).map((b) => (
-                        <Tr
-                          key={b.id}
-                          onClick={() => navigate(`/bookings/${b.id}`)}
-                        >
+                        <Tr key={b.id} onClick={() => navigate(`/bookings/${b.id}`)}>
                           <Td>
                             <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sage-100 text-xs font-bold text-forest-900 tabular-nums">
                               {b.queue_position ?? '—'}
@@ -239,7 +247,6 @@ export function DashboardPage() {
                 )}
               </Card>
 
-              {/* Village Dues */}
               <Card className="lg:col-span-4">
                 <CardHeader
                   title="Outstanding Dues by Village"
@@ -300,80 +307,131 @@ export function DashboardPage() {
             </div>
           </AnimatedMount>
 
-          {/* Machine Performance Snapshot */}
+          {/* Active Jobs + Machine Availability Snapshot */}
           <AnimatedMount delay={3}>
-            <Card className="mt-6">
-              <CardHeader
-                title="Fleet Snapshot & Billed Income"
-                description="Income attributed from invoice items. Running cost tracking (diesel & maintenance) is deferred to P1."
-                action={
-                  <Link to="/machines">
-                    <Button variant="outline" size="xs">
-                      Manage Fleet
-                    </Button>
-                  </Link>
-                }
-              />
-              {machinePerf.loading ? (
-                <LoadingRows rows={4} />
-              ) : machinePerf.error ? (
-                <div className="p-5">
-                  <ErrorState error={machinePerf.error} onRetry={machinePerf.refetch} />
-                </div>
-              ) : !machinePerf.data?.length ? (
-                <EmptyState icon={IconTractor} title="No machines registered" />
-              ) : (
-                <>
-                  <TableContainer>
-                    <TableHead>
-                      <tr>
-                        <Th>Machine</Th>
-                        <Th>Status</Th>
-                        <Th align="right">Meter Hours</Th>
-                        <Th align="right">Completed Jobs</Th>
-                        <Th align="right">Billed Income</Th>
-                        <Th align="right">Running Cost</Th>
-                      </tr>
-                    </TableHead>
-                    <tbody>
-                      {machinePerf.data.map((m) => (
-                        <Tr key={m.machine_id}>
-                          <Td>
-                            <p className="font-semibold text-charcoal">{m.name}</p>
-                            <p className="font-mono text-[11px] text-charcoal-subtle">
-                              {m.asset_code}
-                            </p>
-                          </Td>
-                          <Td>
-                            <StatusBadge status={m.status} />
-                          </Td>
-                          <Td align="right" className="tabular-nums text-charcoal-muted">
-                            {Number(m.current_meter_hours).toFixed(1)} hrs
-                          </Td>
-                          <Td align="right" className="tabular-nums">
-                            {m.jobs_completed}
-                          </Td>
-                          <Td align="right" className="font-semibold tabular-nums">
-                            {formatINR(m.income)}
-                          </Td>
-                          <Td align="right" className="text-xs text-charcoal-subtle">
-                            {m.running_cost !== null ? formatINR(m.running_cost) : 'P1 pending'}
-                          </Td>
-                        </Tr>
-                      ))}
-                    </tbody>
-                  </TableContainer>
-                  <div className="flex items-start gap-2 border-t border-border-subtle/70 bg-canvas/50 px-5 py-2.5 text-[11px] text-charcoal-subtle">
-                    <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      Incomplete cost coverage: diesel logs, preventive maintenance, and spare-parts
-                      usage are not captured in the P0 MVP cycle. Do not treat billed income as net
-                      profit.
-                    </span>
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <Card className="lg:col-span-5">
+                <CardHeader
+                  title="Active Field Jobs"
+                  description="Currently running jobs in progress"
+                  action={
+                    <Link to="/jobs">
+                      <Button variant="ghost" size="xs">
+                        All jobs
+                      </Button>
+                    </Link>
+                  }
+                />
+                {activeJobs.loading ? (
+                  <LoadingRows rows={2} />
+                ) : activeJobs.error ? (
+                  <div className="p-5">
+                    <ErrorState error={activeJobs.error} onRetry={activeJobs.refetch} />
                   </div>
-                </>
-              )}
-            </Card>
+                ) : !activeJobs.data?.length ? (
+                  <EmptyState
+                    icon={IconPlayCircle}
+                    title="No active jobs right now"
+                    description="Start an allocated booking to track live execution."
+                    className="py-8"
+                  />
+                ) : (
+                  <ul className="divide-y divide-border-subtle/70">
+                    {activeJobs.data.map((job) => (
+                      <li key={job.id}>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/jobs/${job.id}`)}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-forest-50/40"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-charcoal">
+                              {job.farmer_name} · {job.service_name}
+                            </p>
+                            <p className="text-xs text-charcoal-subtle">
+                              {job.machine_asset_code} · {job.operator_name} · Start{' '}
+                              {formatHours(job.start_meter_hours)}
+                            </p>
+                          </div>
+                          <StatusBadge status={job.status} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card className="lg:col-span-7">
+                <CardHeader
+                  title="Machine Availability & Billed Income"
+                  description="Click a machine to view specs, meter hours, and service threshold."
+                  action={
+                    <Link to="/machines">
+                      <Button variant="outline" size="xs">
+                        Manage Fleet
+                      </Button>
+                    </Link>
+                  }
+                />
+                {machinePerf.loading ? (
+                  <LoadingRows rows={4} />
+                ) : machinePerf.error ? (
+                  <div className="p-5">
+                    <ErrorState error={machinePerf.error} onRetry={machinePerf.refetch} />
+                  </div>
+                ) : !machinePerf.data?.length ? (
+                  <EmptyState icon={IconTractor} title="No machines registered" />
+                ) : (
+                  <>
+                    <TableContainer>
+                      <TableHead>
+                        <tr>
+                          <Th>Machine</Th>
+                          <Th>Status</Th>
+                          <Th align="right">Meter Hours</Th>
+                          <Th align="right">Jobs</Th>
+                          <Th align="right">Billed Income</Th>
+                        </tr>
+                      </TableHead>
+                      <tbody>
+                        {machinePerf.data.map((m) => (
+                          <Tr
+                            key={m.machine_id}
+                            onClick={() => navigate(`/machines/${m.machine_id}`)}
+                          >
+                            <Td>
+                              <p className="font-semibold text-charcoal">{m.name}</p>
+                              <p className="font-mono text-[11px] text-charcoal-subtle">
+                                {m.asset_code}
+                              </p>
+                            </Td>
+                            <Td>
+                              <StatusBadge status={m.status} />
+                            </Td>
+                            <Td align="right" className="tabular-nums text-charcoal-muted">
+                              {Number(m.current_meter_hours).toFixed(1)} hrs
+                            </Td>
+                            <Td align="right" className="tabular-nums">
+                              {m.jobs_completed}
+                            </Td>
+                            <Td align="right" className="font-semibold tabular-nums">
+                              {formatINR(m.income)}
+                            </Td>
+                          </Tr>
+                        ))}
+                      </tbody>
+                    </TableContainer>
+                    <div className="flex items-start gap-2 border-t border-border-subtle/70 bg-canvas/50 px-5 py-2.5 text-[11px] text-charcoal-subtle">
+                      <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Running costs (diesel, maintenance, spare parts) are deferred to P1. Billed
+                        income is not net profit.
+                      </span>
+                    </div>
+                  </>
+                )}
+              </Card>
+            </div>
           </AnimatedMount>
         </>
       )}

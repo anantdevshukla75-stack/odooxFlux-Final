@@ -13,6 +13,7 @@ import { FarmersPage } from './pages/farmers/FarmersPage'
 import { FarmerDetailPage } from './pages/farmers/FarmerDetailPage'
 import { ServicesPage } from './pages/fleet/ServicesPage'
 import { MachinesPage } from './pages/fleet/MachinesPage'
+import { MachineDetailPage } from './pages/fleet/MachineDetailPage'
 import { OperatorsPage } from './pages/fleet/OperatorsPage'
 import { BookingsPage } from './pages/bookings/BookingsPage'
 import { NewBookingPage } from './pages/bookings/NewBookingPage'
@@ -112,6 +113,14 @@ export function App() {
                 element={
                   <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
                     <MachinesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="machines/:machineId"
+                element={
+                  <ProtectedRoute allowedRoles={['admin', 'manager', 'mechanic']}>
+                    <MachineDetailPage />
                   </ProtectedRoute>
                 }
               />
