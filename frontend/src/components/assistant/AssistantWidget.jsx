@@ -165,10 +165,19 @@ export function AssistantWidget() {
     prevFinalRef.current = ''
     voice.clearTranscript()
 
+    const history = messages
+      .slice(-8)
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text?.trim())
+      .map((m) => ({
+        role: m.role,
+        content: m.text.trim().slice(0, 1200),
+      }))
+
     try {
       const res = await assistantApi.sendMessage({
         transcript: text,
         language_hint: language,
+        history,
       })
       const replyId = `msg-${++nextMsgId}`
       setMessages((prev) => [
@@ -181,6 +190,7 @@ export function AssistantWidget() {
           language: res.language,
           entities: res.entities || {},
           missingFields: res.missing_fields || [],
+          toolsUsed: res.tools_used || [],
           clarificationRequired: Boolean(res.clarification_required),
           authorized: res.authorized !== false,
           navigateTo: res.navigate_to || null,
@@ -471,6 +481,20 @@ export function AssistantWidget() {
                     )}
                   >
                     <p className="whitespace-pre-wrap">{m.text}</p>
+
+                    {/* Tools called by the agent */}
+                    {m.role === 'assistant' && m.toolsUsed?.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {Array.from(new Set(m.toolsUsed)).map((toolName) => (
+                          <span
+                            key={toolName}
+                            className="rounded-md border border-forest-600/25 bg-forest-50 px-1.5 py-0.5 font-mono text-[9px] text-forest-800"
+                          >
+                            {toolName}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Structured entities chips */}
                     {m.role === 'assistant' && m.entities && Object.keys(m.entities).length > 0 && !m.proposal && (

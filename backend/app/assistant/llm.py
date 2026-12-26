@@ -1,29 +1,24 @@
-"""Groq ChatGroq integration via LangChain Core with safe fallbacks.
+"""Groq ChatGroq integration via LangChain Core for native tool calling.
 
 Reads GROQ_API_KEY and GROQ_MODEL strictly from backend settings.
-Handles strict structured output with JSON-parser fallback, timeouts,
-rate limits (HTTP 429), and transient retries cleanly.
+Handles timeouts, rate limits (HTTP 429), auth errors, and transient retries cleanly.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 from typing import Any
 
 from fastapi import status
+from langchain_core.messages import BaseMessage
+from langchain_core.tools import BaseTool
 from langchain_groq import ChatGroq
-from pydantic import ValidationError
 
-from app.assistant.prompts import INTENT_CLASSIFICATION_PROMPT
-from app.assistant.schemas import StructuredIntentOutput
+from app.assistant.prompts import AGENT_PROMPT
 from app.core.config import settings
 from app.core.errors import ApiError
 
 logger = logging.getLogger("dharti.assistant.llm")
-
-_JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def is_assistant_configured() -> bool:
@@ -52,30 +47,7 @@ def build_chat_model() -> ChatGroq:
     )
 
 
-def _extract_json_dict(raw: Any) -> dict[str, Any] | None:
-    if isinstance(raw, dict):
-        return raw
-    text = getattr(raw, "content", raw)
-    if not isinstance(text, str):
-        return None
-    stripped = text.strip()
-    if stripped.startswith("```"):
-        stripped = re.sub(r"^```(?:json)?\s*|\s*```$", "", stripped, flags=re.IGNORECASE).strip()
-    try:
-        parsed = json.loads(stripped)
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        match = _JSON_BLOCK_RE.search(stripped)
-        if not match:
-            return None
-        try:
-            parsed = json.loads(match.group(0))
-            return parsed if isinstance(parsed, dict) else None
-        except json.JSONDecodeError:
-            return None
-
-
-def _translate_provider_error(exc: Exception) -> ApiError:
+def translate_provider_error(exc: Exception) -> ApiError:
     name = exc.__class__.__name__.lower()
     msg = str(exc).lower()
     status_code = getattr(exc, "status_code", None)
@@ -110,81 +82,35 @@ def _translate_provider_error(exc: Exception) -> ApiError:
     )
 
 
-def classify_with_groq(
+def invoke_agent_llm(
     *,
-    transcript: str,
+    model: Any,
+    tools: list[BaseTool],
+    messages: list[BaseMessage],
     user_role: str,
     today_ist: str,
-    language_hint: str = "auto",
-    model: Any | None = None,
-) -> StructuredIntentOutput:
-    """Invoke ChatGroq via ChatPromptTemplate using structured output + JSON fallback."""
-    llm = model if model is not None else build_chat_model()
-    messages = INTENT_CLASSIFICATION_PROMPT.invoke(
+    language_hint: str,
+    allow_tools: bool = True,
+) -> BaseMessage:
+    """Invoke the chat model with role-scoped tools bound (unless max steps reached)."""
+    tool_names = ", ".join(t.name for t in tools) if tools else "none"
+    prompt_messages = AGENT_PROMPT.invoke(
         {
             "today_ist": today_ist,
             "user_role": user_role,
             "language_hint": language_hint,
-            "transcript": transcript,
+            "available_tools": tool_names,
+            "messages": messages,
         }
     )
 
-    # Attempt strict structured output first when supported by the model
-    structured_error: Exception | None = None
-    if hasattr(llm, "with_structured_output"):
-        try:
-            structured_runnable = llm.with_structured_output(StructuredIntentOutput)
-            result = structured_runnable.invoke(messages)
-            if isinstance(result, StructuredIntentOutput):
-                return result
-            if isinstance(result, dict):
-                return StructuredIntentOutput.model_validate(result)
-        except ValidationError as exc:
-            structured_error = exc
-        except NotImplementedError:
-            structured_error = None
-        except Exception as exc:
-            # Propagate provider errors (429, timeout, auth) immediately
-            sc = getattr(exc, "status_code", None)
-            name = exc.__class__.__name__.lower()
-            if sc in (401, 403, 429) or "timeout" in name or isinstance(exc, TimeoutError) or "rate limit" in str(exc).lower():
-                raise _translate_provider_error(exc) from exc
-            structured_error = exc
+    runnable = model
+    if allow_tools and tools and hasattr(model, "bind_tools"):
+        runnable = model.bind_tools(tools)
 
-    # Fallback: raw JSON response + Pydantic validation
     try:
-        raw_reply = llm.invoke(messages)
+        return runnable.invoke(prompt_messages)
     except ApiError:
         raise
     except Exception as exc:
-        raise _translate_provider_error(exc) from exc
-
-    parsed_dict = _extract_json_dict(raw_reply)
-    if parsed_dict is None:
-        logger.warning(
-            "Invalid assistant JSON output (structured_err=%s)",
-            structured_error.__class__.__name__ if structured_error else "none",
-        )
-        return StructuredIntentOutput(
-            intent="unknown",
-            language="en",
-            confidence=0.0,
-            clarification_required=True,
-            user_facing_response=(
-                "Sorry, I could not understand that clearly. Could you rephrase your request?"
-            ),
-        )
-
-    try:
-        return StructuredIntentOutput.model_validate(parsed_dict)
-    except ValidationError:
-        logger.warning("Structured intent schema validation failed after JSON fallback")
-        return StructuredIntentOutput(
-            intent="unknown",
-            language="en",
-            confidence=0.0,
-            clarification_required=True,
-            user_facing_response=(
-                "Sorry, I could not process that request reliably. Please try again with more detail."
-            ),
-        )
+        raise translate_provider_error(exc) from exc

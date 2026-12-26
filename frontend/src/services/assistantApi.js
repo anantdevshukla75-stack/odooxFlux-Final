@@ -8,10 +8,11 @@ import { api } from './apiClient'
 export const assistantApi = {
   getHealth: () => api.get('/assistant/health'),
 
-  sendMessage: ({ transcript, language_hint = 'auto' }) =>
+  sendMessage: ({ transcript, language_hint = 'auto', history = [] }) =>
     api.post('/assistant/message', {
       transcript,
       language_hint,
+      history,
     }),
 
   confirmProposal: (confirmationToken) =>

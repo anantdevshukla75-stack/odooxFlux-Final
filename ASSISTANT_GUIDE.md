@@ -59,37 +59,29 @@ All routes are mounted under `/api/v1/assistant` and require standard Bearer JWT
 
 ---
 
-## 5. LangGraph Workflow (`backend/app/assistant/graph.py`)
+## 5. LangGraph Tool-Calling Agent (`backend/app/assistant/graph.py`)
 
-Each `/message` request executes a compiled `StateGraph(AssistantState)`. No JWTs, passwords, or API keys are ever stored in graph state.
+Each `/message` request runs a real LangGraph `StateGraph(AgentState)` ReAct loop powered by native LLM tool calling (`ChatGroq.bind_tools(...)` + `ToolNode` + `tools_condition`). No JWTs, passwords, or API keys are ever stored in graph state or `ToolMessage`s.
 
 ```mermaid
 flowchart TD
-    START([START]) --> normalize_input
-    normalize_input --> classify_intent
-    classify_intent --> validate_intent_and_context
-    validate_intent_and_context --> check_permissions
-    check_permissions --> check_missing_info
-
-    check_missing_info -->|deny| prepare_final_response
-    check_missing_info -->|clarify| ask_clarification
-    check_missing_info -->|navigation| execute_navigation
-    check_missing_info -->|read| execute_read_tool
-    check_missing_info -->|write_proposal| prepare_action_proposal
-    check_missing_info -->|general / unknown| prepare_general_response
-
-    ask_clarification --> prepare_final_response
-    execute_navigation --> validate_result
-    execute_read_tool --> validate_result
-    prepare_action_proposal --> wait_for_approval
-    wait_for_approval --> validate_result
-    prepare_general_response --> prepare_final_response
-    validate_result --> prepare_final_response
-    prepare_final_response --> END([END])
+    START([START]) --> agent["agent (ChatGroq + role-scoped tools)"]
+    agent -->|_route_after_agent: tool_calls| tools["tools (LangGraph ToolNode)"]
+    tools --> agent
+    agent -->|_route_after_agent: final reply or max steps| finalize
+    finalize --> END([END])
 ```
 
-- **LLM extraction (`backend/app/assistant/llm.py`):** Uses `ChatGroq(..., temperature=0)` with `INTENT_CLASSIFICATION_PROMPT`, tries `with_structured_output(StructuredIntentOutput)`, and falls back to JSON block extraction + Pydantic validation when needed.
-- **Error mapping:** Provider errors translate cleanly to `429 ASSISTANT_RATE_LIMITED`, `504 ASSISTANT_TIMEOUT`, or `503 ASSISTANT_DISABLED` / `ASSISTANT_NOT_CONFIGURED` / `ASSISTANT_UNAVAILABLE`.
+- **Bounded loop:** `MAX_TOOL_ITERATIONS = 5` — once reached, the agent is invoked with `allow_tools=False` so it delivers a grounded final answer without looping.
+- **Role-scoped binding:** `build_assistant_tools(ctx)` binds only the `@tool` functions permitted for `current_user.role`, and every tool re-checks permissions / `operator_id` ownership at runtime.
+- **Multi-turn context:** `POST /api/v1/assistant/message` optionally accepts sanitized `history` (last 8 user/assistant turns) for follow-up questions.
+- **Registered tools (`backend/app/assistant/tools.py`):**
+  - *All staff:* `navigate_to_page`, `get_machine_status`, `list_machines`, `list_rental_services`, `propose_breakdown_report`
+  - *`admin`, `manager`, `mechanic`:* `get_open_breakdowns`, `get_low_stock_spare_parts`
+  - *`admin`, `manager`, `operator`:* `get_jobs_summary`, `propose_diesel_entry`, `propose_job_completion`
+  - *`admin`, `manager`:* `get_revenue_report`, `get_booking_report`, `get_outstanding_dues`, `get_operator_hours`, `check_availability`, `search_farmers`, `propose_booking`
+- **Write safety:** Every `propose_*` tool ONLY returns a signed, expiring confirmation token (`ActionProposal`). Real database writes happen exclusively via `POST /api/v1/assistant/confirm`.
+- **Error mapping (`backend/app/assistant/llm.py`):** Provider errors translate cleanly to `429 ASSISTANT_RATE_LIMITED`, `504 ASSISTANT_TIMEOUT`, or `503 ASSISTANT_DISABLED` / `ASSISTANT_NOT_CONFIGURED` / `ASSISTANT_UNAVAILABLE`.
 
 ---
 

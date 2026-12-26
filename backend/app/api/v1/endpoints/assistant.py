@@ -40,6 +40,7 @@ def assistant_message(
     return handle_assistant_message(
         transcript=payload.transcript,
         language_hint=payload.language_hint,
+        history=payload.history,
         session=session,
         current_user=current_user,
     )
