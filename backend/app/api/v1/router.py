@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     machines,
     operators,
     services,
+    tools,
     villages,
 )
 
@@ -31,3 +32,5 @@ api_router.include_router(jobs.assignment_router, tags=["jobs"])
 api_router.include_router(invoices.router, prefix="/invoices", tags=["invoices"])
 api_router.include_router(invoices.payments_router, tags=["payments"])
 api_router.include_router(dashboard.router, tags=["dashboard"])
+api_router.include_router(tools.router, prefix="/tools", tags=["tools"])
+api_router.include_router(tools.rentals_router, tags=["tool-rentals"])
