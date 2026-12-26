@@ -8,7 +8,7 @@ from app.core.config import settings
 
 # Import model modules here so SQLModel.metadata is populated for autogenerate.
 # Example (add as models are created):
-# from app.models import user  # noqa: F401
+from app.models import user  # noqa: F401
 
 config = context.config
 
