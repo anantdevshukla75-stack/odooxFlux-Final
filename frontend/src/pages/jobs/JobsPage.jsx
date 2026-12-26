@@ -9,7 +9,7 @@ import {
   formatHours,
   formatTimeRange,
 } from '../../utils/format'
-import { PageTransition } from '../../animations'
+import { PageTransition, TiltCard, GlareHover } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Badge, StatusBadge } from '../../components/ui/Badge'
@@ -143,12 +143,26 @@ export function JobsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {visibleJobs.map((job) => (
-            <button
-              key={job.id}
-              type="button"
-              onClick={() => navigate(`/jobs/${job.id}`)}
-              className="interactive-card group flex cursor-pointer flex-col rounded-xl border border-border-subtle bg-surface p-5 text-left shadow-[var(--shadow-card)] hover:bg-forest-50/20"
-            >
+            <TiltCard key={job.id} maxTilt={3.5} className="h-full">
+              <GlareHover
+                mode="follow"
+                variant="sheen"
+                glareColor="#296b4f"
+                glareOpacity={0.09}
+                glareSize={42}
+                softness={0.85}
+                blendMode="normal"
+                borderRadius="0.75rem"
+                borderColor="var(--color-border-subtle)"
+                background="var(--color-surface)"
+                rimGlint={true}
+                className="h-full rounded-xl shadow-[var(--shadow-card)] transition-colors hover:border-forest-600/45"
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate(`/jobs/${job.id}`)}
+                  className="group flex h-full w-full cursor-pointer flex-col p-5 text-left transition-colors hover:bg-forest-50/20"
+                >
               <div className="flex w-full items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-mono text-xs font-semibold text-forest-800">
@@ -223,7 +237,9 @@ export function JobsPage() {
                   <IconChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </div>
-            </button>
+                </button>
+              </GlareHover>
+            </TiltCard>
           ))}
         </div>
       )}

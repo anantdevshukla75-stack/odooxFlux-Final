@@ -88,8 +88,12 @@ export function Topbar({ onOpenMobile }) {
 
         {hasRole('admin', 'manager') && (
           <Link to="/bookings/new">
-            <Button size="sm" variant="primary">
-              <IconPlus className="h-4 w-4" />
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<IconPlus className="h-4 w-4" />}
+              iconEffect="plus"
+            >
               <span className="hidden sm:inline">New Booking</span>
             </Button>
           </Link>

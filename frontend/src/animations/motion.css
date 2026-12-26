@@ -80,6 +80,32 @@
   }
 }
 
+@keyframes dar-btn-ripple {
+  from {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.3;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes dar-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .anim-fade-in {
   animation: dar-fade-in 180ms ease-out both;
 }
@@ -113,14 +139,86 @@
 .anim-stagger-3 { animation-delay: 120ms; }
 .anim-stagger-4 { animation-delay: 160ms; }
 
-/* Subtle interaction feedback helpers */
-.interactive-press {
-  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
-}
-.interactive-press:active:not(:disabled) {
-  transform: scale(0.985);
+/* ---------------- Button micro-interactions ---------------- */
+.btn-motion {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease;
+  will-change: transform;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .btn-motion:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+  .btn-elevated:hover:not(:disabled) {
+    box-shadow: 0 6px 16px -6px rgba(17, 48, 36, 0.28), 0 2px 5px -1px rgba(17, 48, 36, 0.14);
+  }
+  .btn-outline-lift:hover:not(:disabled) {
+    box-shadow: 0 4px 12px -5px rgba(17, 48, 36, 0.14);
+  }
+}
+
+.btn-motion:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+  transition-duration: 90ms;
+}
+
+.btn-motion:disabled {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Primary-only click ripple */
+.btn-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+  animation: dar-btn-ripple 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Contextual icon micro-interactions */
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-motion:hover:not(:disabled) .btn-icon-arrow {
+    transform: translateX(3px);
+  }
+  .btn-motion:hover:not(:disabled) .btn-icon-back {
+    transform: translateX(-3px);
+  }
+  .btn-motion:hover:not(:disabled) .btn-icon-plus {
+    transform: rotate(90deg);
+  }
+  .btn-motion:hover:not(:disabled) .btn-icon-search {
+    transform: scale(1.12);
+  }
+  .btn-motion:hover:not(:disabled) .btn-icon-download {
+    transform: translateY(2px);
+  }
+  .btn-motion:hover:not(:disabled) .btn-icon-refresh {
+    transform: rotate(180deg);
+  }
+}
+
+.btn-success-pop {
+  animation: dar-check-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Card & general interaction helpers */
 .interactive-card {
   transition: border-color 160ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
@@ -143,19 +241,25 @@
   .anim-drawer-left,
   .anim-dropdown,
   .anim-toast,
+  .btn-ripple,
+  .btn-success-pop,
   .skeleton-shimmer {
     animation: none !important;
     transition: none !important;
   }
 
-  .interactive-press,
+  .btn-motion,
+  .btn-icon,
   .interactive-card {
     transition: none !important;
   }
 
-  .interactive-press:active:not(:disabled),
+  .btn-motion:hover:not(:disabled),
+  .btn-motion:active:not(:disabled),
+  .btn-motion:hover:not(:disabled) .btn-icon,
   .interactive-card:hover {
     transform: none !important;
+    box-shadow: none !important;
   }
 
   * {

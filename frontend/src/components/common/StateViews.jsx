@@ -90,8 +90,14 @@ export function ErrorState({
         </span>
       )}
       {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry} className="mt-4">
-          <IconRefresh className="h-3.5 w-3.5" />
+        <Button
+          variant="outline"
+          size="sm"
+          icon={<IconRefresh className="h-3.5 w-3.5" />}
+          iconEffect="refresh"
+          onClick={onRetry}
+          className="mt-4"
+        >
           Try again
         </Button>
       )}

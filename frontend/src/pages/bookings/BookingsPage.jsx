@@ -76,8 +76,11 @@ export function BookingsPage() {
         description="Backend-ordered FIFO queue by request time. Filter pending enquiries, confirm bookings, and dispatch them from the schedule."
         actions={
           <Link to="/bookings/new">
-            <Button size="sm">
-              <IconPlus className="h-4 w-4" />
+            <Button
+              size="sm"
+              icon={<IconPlus className="h-4 w-4" />}
+              iconEffect="plus"
+            >
               New Booking
             </Button>
           </Link>
@@ -167,8 +170,8 @@ export function BookingsPage() {
             <option value="">All statuses</option>
             {(view === 'queue'
               ? BOOKING_STATUS_OPTIONS.filter((o) =>
-                  ['requested', 'queued', 'confirmed'].includes(o.value),
-                )
+                ['requested', 'queued', 'confirmed'].includes(o.value),
+              )
               : BOOKING_STATUS_OPTIONS
             ).map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -214,8 +217,11 @@ export function BookingsPage() {
             description="Record an incoming phone, missed-call, WhatsApp, or walk-in enquiry."
             action={
               <Link to="/bookings/new">
-                <Button size="sm">
-                  <IconPlus className="h-4 w-4" />
+                <Button
+                  size="sm"
+                  icon={<IconPlus className="h-4 w-4" />}
+                  iconEffect="plus"
+                >
                   Create Booking
                 </Button>
               </Link>

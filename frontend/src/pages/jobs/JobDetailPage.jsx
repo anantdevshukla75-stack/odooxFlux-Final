@@ -477,6 +477,7 @@ export function JobDetailPage() {
                         variant="secondary"
                         size="lg"
                         loading={isSubmitting}
+                        loadingText="Saving…"
                         className="h-12 flex-1 text-base"
                       >
                         Save Readings
@@ -570,10 +571,11 @@ export function JobDetailPage() {
                       <Button
                         size="lg"
                         loading={uploading}
+                        loadingText="Uploading…"
                         onClick={handleUploadPhoto}
+                        icon={<IconUpload className="h-4.5 w-4.5" />}
                         className="h-12 flex-1"
                       >
-                        <IconUpload className="h-4.5 w-4.5" />
                         Upload Evidence
                       </Button>
                     )}

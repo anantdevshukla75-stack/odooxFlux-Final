@@ -1,6 +1,35 @@
 import { cn } from '../../utils/cn'
+import GlareHover from '../../animations/GlareHover'
+import { TiltCard } from '../../animations/TiltCard'
 
-export function Card({ className, children, ...props }) {
+export function Card({ glare = false, className, children, ...props }) {
+  if (glare) {
+    return (
+      <TiltCard className="h-full">
+        <GlareHover
+          mode="follow"
+          variant="sheen"
+          glareColor="#296b4f"
+          glareOpacity={0.09}
+          glareSize={42}
+          softness={0.85}
+          blendMode="normal"
+          borderRadius="0.75rem"
+          borderColor="var(--color-border-subtle)"
+          background="var(--color-surface)"
+          rimGlint={true}
+          className={cn(
+            'h-full rounded-xl shadow-[var(--shadow-card)] transition-colors hover:border-border-strong/80',
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </GlareHover>
+      </TiltCard>
+    )
+  }
+
   return (
     <div
       className={cn(

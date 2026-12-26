@@ -109,6 +109,8 @@ export function MachinesPage() {
         actions={
           <Button
             size="sm"
+            icon={<IconPlus className="h-4 w-4" />}
+            iconEffect="plus"
             onClick={() => {
               createForm.reset({
                 asset_code: '',
@@ -123,7 +125,6 @@ export function MachinesPage() {
               setShowCreate(true)
             }}
           >
-            <IconPlus className="h-4 w-4" />
             Register Machine
           </Button>
         }

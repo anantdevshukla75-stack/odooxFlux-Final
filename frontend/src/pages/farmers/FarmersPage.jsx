@@ -122,16 +122,21 @@ export function FarmersPage() {
             <Button
               variant="outline"
               size="sm"
+              icon={<IconPlus className="h-4 w-4" />}
+              iconEffect="plus"
               onClick={() => {
                 villageForm.reset({ name: '', district: 'Indore' })
                 setShowVillageModal(true)
               }}
             >
-              <IconPlus className="h-4 w-4" />
               Add Village
             </Button>
-            <Button size="sm" onClick={openCreate}>
-              <IconPlus className="h-4 w-4" />
+            <Button
+              size="sm"
+              icon={<IconPlus className="h-4 w-4" />}
+              iconEffect="plus"
+              onClick={openCreate}
+            >
               Add Farmer
             </Button>
           </>
@@ -187,8 +192,12 @@ export function FarmersPage() {
                 : 'Register your first farmer to begin recording fields and bookings.'
             }
             action={
-              <Button size="sm" onClick={openCreate}>
-                <IconPlus className="h-4 w-4" />
+              <Button
+                size="sm"
+                icon={<IconPlus className="h-4 w-4" />}
+                iconEffect="plus"
+                onClick={openCreate}
+              >
                 Add Farmer
               </Button>
             }

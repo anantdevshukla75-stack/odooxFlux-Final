@@ -129,7 +129,7 @@ export function MachineDetailPage() {
       />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="p-4">
+        <Card glare className="p-4">
           <div className="flex items-center justify-between text-xs text-charcoal-subtle">
             <span>Current Meter Reading</span>
             <IconGauge className="h-4 w-4 text-forest-700" />
@@ -140,7 +140,7 @@ export function MachineDetailPage() {
           <p className="mt-0.5 text-xs text-charcoal-subtle">Engine hours recorded</p>
         </Card>
 
-        <Card className="p-4">
+        <Card glare className="p-4">
           <div className="flex items-center justify-between text-xs text-charcoal-subtle">
             <span>Next Service Threshold</span>
             {m.service_due_soon && (
@@ -167,7 +167,7 @@ export function MachineDetailPage() {
           )}
         </Card>
 
-        <Card className="p-4">
+        <Card glare className="p-4">
           <div className="flex items-center justify-between text-xs text-charcoal-subtle">
             <span>Base Location</span>
             <IconMapPin className="h-4 w-4 text-forest-700" />

@@ -4,7 +4,7 @@ import { dashboardApi } from '../../services/dashboardApi'
 import { bookingApi } from '../../services/bookingApi'
 import { jobApi } from '../../services/jobApi'
 import { useAsync } from '../../hooks/useAsync'
-import { PageTransition, AnimatedMount } from '../../animations'
+import { PageTransition, AnimatedMount, TiltCard } from '../../animations'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatCard } from '../../components/common/StatCard'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -64,8 +64,11 @@ export function DashboardPage() {
           <>
             <Tabs items={PERIOD_OPTIONS} active={period} onChange={setPeriod} />
             <Link to="/bookings/new">
-              <Button size="sm">
-                <IconPlus className="h-4 w-4" />
+              <Button
+                size="sm"
+                icon={<IconPlus className="h-4 w-4" />}
+                iconEffect="plus"
+              >
                 New Booking
               </Button>
             </Link>
@@ -126,54 +129,62 @@ export function DashboardPage() {
           {/* Compact operational counters */}
           <AnimatedMount delay={1}>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Link
-                to="/bookings"
-                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
-              >
-                <div>
-                  <p className="text-[11px] font-medium text-charcoal-subtle">Pending Queue</p>
-                  <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
-                    {s?.pending_queue_count ?? '—'}
-                  </p>
-                </div>
-                <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
-              </Link>
-              <Link
-                to="/jobs"
-                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
-              >
-                <div>
-                  <p className="text-[11px] font-medium text-charcoal-subtle">Active Jobs</p>
-                  <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
-                    {s?.active_jobs_count ?? '—'}
-                  </p>
-                </div>
-                <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
-              </Link>
-              <Link
-                to="/machines"
-                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
-              >
-                <div>
-                  <p className="text-[11px] font-medium text-charcoal-subtle">Fleet Down</p>
-                  <p className="mt-0.5 text-lg font-bold text-amber-700 tabular-nums">
-                    {s?.breakdown_or_maintenance_count ?? '—'}
-                  </p>
-                </div>
-                <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
-              </Link>
-              <Link
-                to="/farmers"
-                className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
-              >
-                <div>
-                  <p className="text-[11px] font-medium text-charcoal-subtle">Registered Area</p>
-                  <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
-                    {s ? formatAcres(s.total_acres_registered) : '—'}
-                  </p>
-                </div>
-                <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
-              </Link>
+              <TiltCard maxTilt={3}>
+                <Link
+                  to="/bookings"
+                  className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
+                >
+                  <div>
+                    <p className="text-[11px] font-medium text-charcoal-subtle">Pending Queue</p>
+                    <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
+                      {s?.pending_queue_count ?? '—'}
+                    </p>
+                  </div>
+                  <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
+                </Link>
+              </TiltCard>
+              <TiltCard maxTilt={3}>
+                <Link
+                  to="/jobs"
+                  className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
+                >
+                  <div>
+                    <p className="text-[11px] font-medium text-charcoal-subtle">Active Jobs</p>
+                    <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
+                      {s?.active_jobs_count ?? '—'}
+                    </p>
+                  </div>
+                  <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
+                </Link>
+              </TiltCard>
+              <TiltCard maxTilt={3}>
+                <Link
+                  to="/machines"
+                  className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
+                >
+                  <div>
+                    <p className="text-[11px] font-medium text-charcoal-subtle">Fleet Down</p>
+                    <p className="mt-0.5 text-lg font-bold text-amber-700 tabular-nums">
+                      {s?.breakdown_or_maintenance_count ?? '—'}
+                    </p>
+                  </div>
+                  <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
+                </Link>
+              </TiltCard>
+              <TiltCard maxTilt={3}>
+                <Link
+                  to="/farmers"
+                  className="interactive-card flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3"
+                >
+                  <div>
+                    <p className="text-[11px] font-medium text-charcoal-subtle">Registered Area</p>
+                    <p className="mt-0.5 text-lg font-bold text-charcoal tabular-nums">
+                      {s ? formatAcres(s.total_acres_registered) : '—'}
+                    </p>
+                  </div>
+                  <IconArrowRight className="h-4 w-4 text-charcoal-subtle" />
+                </Link>
+              </TiltCard>
             </div>
           </AnimatedMount>
 
@@ -186,9 +197,14 @@ export function DashboardPage() {
                   description="FIFO order by request time. Allocate pending bookings from the schedule."
                   action={
                     <Link to="/bookings">
-                      <Button variant="ghost" size="xs">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        icon={<IconArrowRight className="h-3.5 w-3.5" />}
+                        iconPosition="right"
+                        iconEffect="arrow"
+                      >
                         View full queue
-                        <IconArrowRight className="h-3.5 w-3.5" />
                       </Button>
                     </Link>
                   }

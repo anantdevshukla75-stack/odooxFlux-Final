@@ -87,7 +87,7 @@ export function ServicesPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {services.data.map((srv) => (
-            <Card key={srv.id} className="flex flex-col justify-between p-5">
+            <Card key={srv.id} glare className="flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>

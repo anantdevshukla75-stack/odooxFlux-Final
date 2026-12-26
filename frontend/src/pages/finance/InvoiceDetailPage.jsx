@@ -49,6 +49,7 @@ export function InvoiceDetailPage() {
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [payServerError, setPayServerError] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
+  const [copiedMsg, setCopiedMsg] = useState(false)
 
   const payForm = useForm({
     resolver: zodResolver(paymentSchema),
@@ -140,6 +141,8 @@ export function InvoiceDetailPage() {
         message_preview: hindiMessage,
       })
       detail.setData(updated)
+      setCopiedMsg(true)
+      window.setTimeout(() => setCopiedMsg(false), 2200)
       toast.info(
         'Hindi message copied to clipboard. Delivery is NOT automated—send manually.',
         'Copied (not sent)',
@@ -415,8 +418,15 @@ export function InvoiceDetailPage() {
                   message does not mark it as delivered.
                 </span>
               </div>
-              <Button variant="outline" size="sm" className="w-full" onClick={handleCopyHindi}>
-                <IconCopy className="h-3.5 w-3.5" />
+              <Button
+                variant="outline"
+                size="sm"
+                fullWidth
+                success={copiedMsg}
+                successText="Copied (Not Sent)"
+                icon={<IconCopy className="h-3.5 w-3.5" />}
+                onClick={handleCopyHindi}
+              >
                 Copy Hindi Message &amp; Log
               </Button>
               {inv.reminders?.length > 0 && (

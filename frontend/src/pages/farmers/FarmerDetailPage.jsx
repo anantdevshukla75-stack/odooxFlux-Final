@@ -156,7 +156,7 @@ export function FarmerDetailPage() {
 
       {/* Profile Summary Strip */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card className="p-4">
+        <Card glare className="p-4">
           <p className="text-xs font-medium text-charcoal-subtle">Contact</p>
           <p className="mt-1.5 flex items-center gap-2 font-mono text-sm font-semibold text-charcoal">
             <IconPhone className="h-3.5 w-3.5 text-forest-700" />
@@ -166,7 +166,7 @@ export function FarmerDetailPage() {
             <p className="mt-1 text-xs text-charcoal-muted">{farmer.address}</p>
           )}
         </Card>
-        <Card className="p-4">
+        <Card glare className="p-4">
           <p className="text-xs font-medium text-charcoal-subtle">Total Field Area</p>
           <p className="mt-1 font-display text-xl font-bold text-charcoal tabular-nums">
             {formatAcres(farmer.total_acres)}
@@ -175,7 +175,7 @@ export function FarmerDetailPage() {
             {farmer.fields?.length || 0} saved plot(s) · Stored in acres
           </p>
         </Card>
-        <Card className="p-4">
+        <Card glare className="p-4">
           <p className="text-xs font-medium text-charcoal-subtle">Outstanding Balance</p>
           <p
             className={

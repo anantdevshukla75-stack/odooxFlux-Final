@@ -104,6 +104,7 @@ export function SchedulePage() {
 
   const [serviceId, setServiceId] = useState('')
   const [conflictError, setConflictError] = useState(null)
+  const [allocSuccess, setAllocSuccess] = useState(false)
 
   const {
     register,
@@ -207,6 +208,8 @@ export function SchedulePage() {
         `Allocated ${updated.assignment?.machine_name || 'machine'} & ${updated.assignment?.operator_name || 'operator'} to ${updated.booking_code}.`,
         'Slot reserved',
       )
+      setAllocSuccess(true)
+      window.setTimeout(() => setAllocSuccess(false), 2000)
       reset({
         booking_id: '',
         start_local: '',
@@ -326,9 +329,8 @@ export function SchedulePage() {
                   return (
                     <div
                       key={mac.id}
-                      className={`grid min-h-[58px] grid-cols-[170px_1fr] items-stretch ${
-                        isDown ? 'bg-status-danger-bg/35' : ''
-                      }`}
+                      className={`grid min-h-[58px] grid-cols-[170px_1fr] items-stretch ${isDown ? 'bg-status-danger-bg/35' : ''
+                        }`}
                     >
                       <div className="flex flex-col justify-center border-r border-border-subtle/70 px-4 py-2">
                         <p className="truncate text-xs font-semibold text-charcoal">
@@ -380,9 +382,8 @@ export function SchedulePage() {
                                   width: `${widthPct}%`,
                                 }}
                                 title={`${slot.booking_code} — click to inspect or reschedule`}
-                                className={`absolute top-2 bottom-2 z-10 flex cursor-pointer flex-col justify-center overflow-hidden rounded-md border px-2 text-left transition-colors ${
-                                  ASSIGNMENT_TONE[slot.status] || ASSIGNMENT_TONE.scheduled
-                                }`}
+                                className={`absolute top-2 bottom-2 z-10 flex cursor-pointer flex-col justify-center overflow-hidden rounded-md border px-2 text-left transition-colors ${ASSIGNMENT_TONE[slot.status] || ASSIGNMENT_TONE.scheduled
+                                  }`}
                               >
                                 <span className="truncate font-mono text-[10px] font-bold">
                                   {slot.booking_code}
@@ -416,9 +417,8 @@ export function SchedulePage() {
                   {weekDates.map((dk) => (
                     <th
                       key={dk}
-                      className={`border-l border-border-subtle/70 px-2 py-2.5 text-center font-semibold ${
-                        dk === toISTDateKey(new Date()) ? 'bg-forest-50 text-forest-800' : ''
-                      }`}
+                      className={`border-l border-border-subtle/70 px-2 py-2.5 text-center font-semibold ${dk === toISTDateKey(new Date()) ? 'bg-forest-50 text-forest-800' : ''
+                        }`}
                     >
                       {formatDayLabel(dk)}
                     </th>
@@ -449,9 +449,8 @@ export function SchedulePage() {
                                 key={slot.id}
                                 type="button"
                                 onClick={() => setActiveAssignment(slot)}
-                                className={`block w-full cursor-pointer rounded border px-1.5 py-1 text-left transition-colors ${
-                                  ASSIGNMENT_TONE[slot.status] || ASSIGNMENT_TONE.scheduled
-                                }`}
+                                className={`block w-full cursor-pointer rounded border px-1.5 py-1 text-left transition-colors ${ASSIGNMENT_TONE[slot.status] || ASSIGNMENT_TONE.scheduled
+                                  }`}
                               >
                                 <p className="truncate font-mono text-[10px] font-bold">
                                   {slot.booking_code}
@@ -691,8 +690,15 @@ export function SchedulePage() {
                 </div>
               )}
 
-              <Button type="submit" className="w-full" loading={isSubmitting}>
-                <IconCalendar className="h-4 w-4" />
+              <Button
+                type="submit"
+                fullWidth
+                loading={isSubmitting}
+                loadingText="Checking & reserving…"
+                success={allocSuccess}
+                successText="Slot Reserved"
+                icon={<IconCalendar className="h-4 w-4" />}
+              >
                 Reserve Machine &amp; Operator
               </Button>
 
@@ -738,9 +744,8 @@ export function SchedulePage() {
                             setValue('machine_id', m.id)
                             setConflictError(null)
                           }}
-                          className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${
-                            isSelected ? 'bg-forest-50' : 'hover:bg-canvas/70'
-                          }`}
+                          className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-forest-50' : 'hover:bg-canvas/70'
+                            }`}
                         >
                           <div className="min-w-0">
                             <p className="flex items-center gap-1.5 text-xs font-semibold text-charcoal">
@@ -793,9 +798,8 @@ export function SchedulePage() {
                             setValue('operator_id', op.id)
                             setConflictError(null)
                           }}
-                          className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${
-                            isSelected ? 'bg-forest-50' : 'hover:bg-canvas/70'
-                          }`}
+                          className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-forest-50' : 'hover:bg-canvas/70'
+                            }`}
                         >
                           <div className="min-w-0">
                             <p className="flex items-center gap-1.5 text-xs font-semibold text-charcoal">

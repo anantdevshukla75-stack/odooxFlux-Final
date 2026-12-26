@@ -1,4 +1,6 @@
 import { cn } from '../../utils/cn'
+import GlareHover from '../../animations/GlareHover'
+import { TiltCard } from '../../animations/TiltCard'
 
 const TONE_ICON = {
   forest: 'bg-forest-50 text-forest-700 border-forest-100',
@@ -17,33 +19,46 @@ export function StatCard({
   className,
 }) {
   return (
-    <div
-      className={cn(
-        'flex flex-col justify-between rounded-xl border border-border-subtle bg-surface p-4 shadow-[var(--shadow-card)] transition-colors hover:border-border-strong/80',
-        className,
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-xs font-medium text-charcoal-muted">{label}</span>
-        {Icon && (
-          <span
-            className={cn(
-              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
-              TONE_ICON[tone] || TONE_ICON.forest,
-            )}
-          >
-            <Icon className="h-4 w-4" />
-          </span>
+    <TiltCard className="h-full">
+      <GlareHover
+        mode="follow"
+        variant="sheen"
+        glareColor="#296b4f"
+        glareOpacity={0.11}
+        glareSize={46}
+        softness={0.85}
+        blendMode="normal"
+        borderRadius="0.75rem"
+        borderColor="var(--color-border-subtle)"
+        background="var(--color-surface)"
+        rimGlint={true}
+        className={cn(
+          'flex h-full flex-col justify-between rounded-xl p-4 shadow-[var(--shadow-card)] transition-colors hover:border-border-strong/80',
+          className,
         )}
-      </div>
-      <div className="mt-2.5">
-        <p className="font-display text-2xl font-bold tracking-tight text-charcoal tabular-nums">
-          {value}
-        </p>
-        {subtext && (
-          <p className="mt-1 text-xs text-charcoal-subtle">{subtext}</p>
-        )}
-      </div>
-    </div>
+      >
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-xs font-medium text-charcoal-muted">{label}</span>
+          {Icon && (
+            <span
+              className={cn(
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
+                TONE_ICON[tone] || TONE_ICON.forest,
+              )}
+            >
+              <Icon className="h-4 w-4" />
+            </span>
+          )}
+        </div>
+        <div className="mt-2.5">
+          <p className="font-display text-2xl font-bold tracking-tight text-charcoal tabular-nums">
+            {value}
+          </p>
+          {subtext && (
+            <p className="mt-1 text-xs text-charcoal-subtle">{subtext}</p>
+          )}
+        </div>
+      </GlareHover>
+    </TiltCard>
   )
 }
