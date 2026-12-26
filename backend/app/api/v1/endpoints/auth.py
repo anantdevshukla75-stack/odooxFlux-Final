@@ -43,3 +43,11 @@ def login(payload: LoginRequest, session: Session = Depends(get_session)):
 @router.get("/me", response_model=UserRead)
 def read_current_user(current_user: User = Depends(get_current_user)):
     return UserRead.model_validate(current_user)
+
+
+@router.post("/logout")
+def logout(current_user: User = Depends(get_current_user)):
+    """Stateless JWTs cannot be revoked server-side without a denylist
+    (OD-02 open). The client discards the token; this endpoint confirms the
+    intent so the frontend logout flow has a stable contract."""
+    return {"logged_out": True}
