@@ -209,7 +209,7 @@ export function JobDetailPage() {
     }, 120)
     try {
       const formData = new FormData()
-      formData.append('file', selectedFile)
+      formData.append('photo', selectedFile)
       const updated = await jobApi.uploadCompletionPhoto(job.id, formData)
       setUploadProgress(100)
       detail.setData(updated)
@@ -598,8 +598,7 @@ export function JobDetailPage() {
                 <p className="flex items-start gap-2 rounded-lg bg-amber-50/70 p-2.5 text-[11px] text-amber-700">
                   <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
-                    Temporary storage in dev/mock mode — permanent production photo storage
-                    depends on <strong>OD-03</strong> object storage setup.
+                    Photos are stored permanently on Cloudinary and linked to this job.
                   </span>
                 </p>
               </CardBody>
