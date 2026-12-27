@@ -56,6 +56,7 @@ class MachineRead(BaseModel):
     status: MachineStatus
     next_service_due_hours: DecimalAsNumber | None
     village_id: uuid.UUID | None
+    village_name: str = ""
     created_at: datetime
     updated_at: datetime
 

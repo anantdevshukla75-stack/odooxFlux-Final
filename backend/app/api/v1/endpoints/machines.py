@@ -13,6 +13,7 @@ from app.db.session import get_session
 from app.models.fleet import Machine
 from app.models.service import RentalService
 from app.models.user import User, UserRole
+from app.models.village import Village
 from app.schemas.common import Page, PaginationDep
 from app.schemas.machine import (
     MachineCreate,
@@ -98,8 +99,23 @@ def list_machines(
         .offset(pagination.offset)
         .limit(pagination.limit)
     ).all()
+
+    village_ids = {m.village_id for m in machines if m.village_id}
+    villages = {
+        v.id: v.name
+        for v in session.exec(
+            select(Village).where(Village.id.in_(village_ids))
+        ).all()
+    } if village_ids else {}
+
+    items = []
+    for m in machines:
+        item = MachineRead.model_validate(m)
+        if m.village_id:
+            item.village_name = villages.get(m.village_id, "")
+        items.append(item)
     return Page[MachineRead](
-        items=[MachineRead.model_validate(m) for m in machines],
+        items=items,
         total=total,
         limit=pagination.limit,
         offset=pagination.offset,
