@@ -33,17 +33,29 @@ router = APIRouter()
 
 @router.get("/availability", response_model=AvailabilityResponse)
 def availability(
-    service_id: uuid.UUID = Query(...),
     start_at: AwareDatetime = Query(...),
     end_at: AwareDatetime = Query(...),
+    service_id: uuid.UUID | None = Query(
+        None,
+        description="Optional - omit to check ALL operational machines (reschedule drawer).",
+    ),
     village_id: uuid.UUID | None = Query(None),
+    buffer_before_minutes: int = Query(0, ge=0, le=240),
+    buffer_after_minutes: int = Query(0, ge=0, le=240),
     session: Session = Depends(get_session),
     current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
 ):
-    """Find compatible machine/operator slots for a service and window
-    (admin/manager). Advisory only - allocation re-checks under locks."""
+    """Check machine/operator availability for a window (admin/manager),
+    intended travel buffers applied. Advisory only - allocation re-checks
+    under locks."""
     return allocation_service.availability(
-        session, service_id, start_at, end_at, village_id
+        session,
+        start_at,
+        end_at,
+        service_id,
+        village_id,
+        buffer_before_minutes,
+        buffer_after_minutes,
     )
 
 

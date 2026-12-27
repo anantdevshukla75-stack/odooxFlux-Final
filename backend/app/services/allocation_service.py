@@ -405,13 +405,18 @@ def cancel_assignment(
 
 def availability(
     session: Session,
-    service_id: uuid.UUID,
     start_at,
     end_at,
+    service_id: uuid.UUID | None = None,
     village_id: uuid.UUID | None = None,
+    buffer_before_minutes: int = 0,
+    buffer_after_minutes: int = 0,
 ) -> AvailabilityResponse:
-    """Advisory (read-only) slot search: which machines/operators could be
-    allocated for this service and window. Does not lock anything."""
+    """Advisory (read-only) availability check: which machines/operators are
+    free for this window (intended travel buffers applied, like allocation).
+    service_id is OPTIONAL - omitted means "all operational machines" (used by
+    the reschedule drawer, where the machine is already chosen). Does not lock
+    anything; allocation re-validates under row locks."""
     _validate_window(start_at, end_at)
 
     machine_query = select(Machine)
@@ -420,13 +425,18 @@ def availability(
 
     machine_slots = []
     for m in session.exec(machine_query).all():
-        if m.compatible_service_id != service_id:
+        if service_id is not None and m.compatible_service_id != service_id:
             continue  # not relevant for this service
         reason = None
         if m.status not in MACHINE_OPERATIONAL:
             reason = f"status: {m.status}"
         elif _find_conflict(
-            session, machine_id=m.id, start_at=start_at, end_at=end_at
+            session,
+            machine_id=m.id,
+            start_at=start_at,
+            end_at=end_at,
+            buf_before=buffer_before_minutes,
+            buf_after=buffer_after_minutes,
         ):
             reason = "already allocated in this window"
         machine_slots.append(
@@ -445,7 +455,12 @@ def availability(
         if o.status not in OPERATOR_OPERATIONAL:
             reason = f"status: {o.status}"
         elif _find_conflict(
-            session, operator_id=o.id, start_at=start_at, end_at=end_at
+            session,
+            operator_id=o.id,
+            start_at=start_at,
+            end_at=end_at,
+            buf_before=buffer_before_minutes,
+            buf_after=buffer_after_minutes,
         ):
             reason = "already allocated in this window"
         operator_slots.append(
