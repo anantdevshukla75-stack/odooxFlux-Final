@@ -11,11 +11,8 @@ import { Tabs } from '../ui/Tabs'
 import { Textarea } from '../ui/Input'
 import { AssistantActionCard } from './AssistantActionCard'
 import {
-  IconAlertCircle,
   IconArrowRight,
   IconInfo,
-  IconMic,
-  IconMicOff,
   IconSend,
   IconSparkles,
   IconVolume,
@@ -55,8 +52,7 @@ const SUGGESTIONS_BY_ROLE = {
 }
 
 const STATUS_BADGE = {
-  idle: { label: 'Idle', tone: 'neutral' },
-  listening: { label: 'Listening', tone: 'danger' },
+  idle: { label: 'Ready', tone: 'neutral' },
   processing: { label: 'Processing', tone: 'info' },
   clarifying: { label: 'Waiting for clarification', tone: 'amber' },
   confirming: { label: 'Waiting for confirmation', tone: 'amber' },
@@ -85,24 +81,9 @@ export function AssistantWidget() {
 
   const scrollEndRef = useRef(null)
   const inputRef = useRef(null)
-  const prevFinalRef = useRef('')
 
   const voice = useVoiceAssistant(language)
-  const {
-    isListening,
-    isSpeaking,
-    finalTranscript,
-    interimTranscript,
-    stopListening,
-    stopSpeaking,
-  } = voice
-
-  // Merge newly finalized voice segments into the editable draft
-  useEffect(() => {
-    if (!finalTranscript || finalTranscript === prevFinalRef.current) return
-    prevFinalRef.current = finalTranscript
-    setDraft(finalTranscript)
-  }, [finalTranscript])
+  const { isSpeaking, stopSpeaking } = voice
 
   // Check backend health once when opened (never fails/crashes the app shell)
   useEffect(() => {
@@ -124,27 +105,24 @@ export function AssistantWidget() {
     }
   }, [open, healthChecked])
 
-  // Stop active mic/TTS when drawer closes
+  // Stop active TTS when drawer closes
   useEffect(() => {
     if (!open) {
-      stopListening()
       stopSpeaking()
     } else {
       window.setTimeout(() => inputRef.current?.focus(), 120)
     }
-  }, [open, stopListening, stopSpeaking])
+  }, [open, stopSpeaking])
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, sending])
 
-  const effectiveStatus = isListening
-    ? 'listening'
-    : isSpeaking
-      ? 'speaking'
-      : sending
-        ? 'processing'
-        : assistantPhase
+  const effectiveStatus = isSpeaking
+    ? 'speaking'
+    : sending
+      ? 'processing'
+      : assistantPhase
 
   const badgeMeta = STATUS_BADGE[effectiveStatus] || STATUS_BADGE.idle
   const suggestions = SUGGESTIONS_BY_ROLE[user?.role] || SUGGESTIONS_BY_ROLE.manager
@@ -153,7 +131,6 @@ export function AssistantWidget() {
     const text = (textOverride ?? draft).trim()
     if (!text || sending) return
 
-    if (isListening) stopListening()
     stopSpeaking()
     setLastError('')
     setSending(true)
@@ -162,8 +139,6 @@ export function AssistantWidget() {
     const userMsgId = `msg-${++nextMsgId}`
     setMessages((prev) => [...prev, { id: userMsgId, role: 'user', text }])
     setDraft('')
-    prevFinalRef.current = ''
-    voice.clearTranscript()
 
     const history = messages
       .slice(-8)
@@ -301,8 +276,8 @@ export function AssistantWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open AI Voice Assistant"
-          title="Dharti AI Voice Assistant"
+          aria-label="Open Dharti AI Assistant"
+          title="Dharti AI Assistant"
           className="btn-motion btn-elevated inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-full bg-forest-800 text-white shadow-lg hover:bg-forest-700 focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:outline-none dark:text-[#071A11]"
         >
           <IconSparkles className="h-5.5 w-5.5" />
@@ -312,27 +287,11 @@ export function AssistantWidget() {
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
-        title="Dharti Voice Assistant"
-        description="Speak or type in Hindi, Hinglish, or English. Write actions always ask confirmation."
+        title="Dharti AI Assistant"
+        description="Ask or manage operations in Hindi, Hinglish, or English. Write actions always ask confirmation."
         size="md"
         footer={
           <div className="w-full space-y-2.5">
-            {voice.speechError && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-[11px] text-status-danger"
-              >
-                <IconAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{voice.speechError}</span>
-              </div>
-            )}
-
-            {isListening && interimTranscript && (
-              <div className="rounded-lg border border-forest-100 bg-forest-50 px-3 py-1.5 text-xs text-forest-800">
-                <span className="font-semibold">Listening:</span> {interimTranscript}
-              </div>
-            )}
-
             <div className="flex items-end gap-2">
               <div className="relative flex-1">
                 <Textarea
@@ -343,8 +302,8 @@ export function AssistantWidget() {
                   onKeyDown={handleKeyDown}
                   placeholder={
                     language === 'hi-IN'
-                      ? 'Bolkar ya likhkar poochhein (e.g. "Kal 3 acre seed drill book karni hai")…'
-                      : 'Speak or type your request…'
+                      ? 'Likhkar poochhein (e.g. "Kal 3 acre seed drill book karni hai")…'
+                      : 'Type your request…'
                   }
                   disabled={sending}
                   className="min-h-[44px] pr-8 text-xs"
@@ -353,40 +312,14 @@ export function AssistantWidget() {
                 {draft && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setDraft('')
-                      prevFinalRef.current = ''
-                      voice.clearTranscript()
-                    }}
-                    aria-label="Clear transcript"
+                    onClick={() => setDraft('')}
+                    aria-label="Clear message"
                     className="absolute top-2 right-2 cursor-pointer rounded p-1 text-charcoal-subtle hover:bg-surface-subtle hover:text-charcoal"
                   >
                     <IconX className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
-
-              {/* Explicit-action microphone button */}
-              <IconButton
-                label={
-                  !voice.sttSupported
-                    ? 'Voice input unavailable in this browser'
-                    : isListening
-                      ? 'Stop listening'
-                      : 'Start voice input'
-                }
-                variant={isListening ? 'danger' : 'outline'}
-                size="lg"
-                disabled={!voice.sttSupported || sending}
-                onClick={isListening ? voice.stopListening : voice.startListening}
-                className={cn(isListening && 'animate-pulse motion-reduce:animate-none')}
-              >
-                {isListening ? (
-                  <IconMicOff className="h-4.5 w-4.5" />
-                ) : (
-                  <IconMic className="h-4.5 w-4.5" />
-                )}
-              </IconButton>
 
               <IconButton
                 label="Send message"
@@ -399,12 +332,6 @@ export function AssistantWidget() {
                 <IconSend className="h-4.5 w-4.5" />
               </IconButton>
             </div>
-
-            {!voice.sttSupported && (
-              <p className="text-[10px] text-charcoal-subtle">
-                Browser speech recognition is not available here — typed input is fully supported.
-              </p>
-            )}
           </div>
         }
       >
@@ -417,7 +344,7 @@ export function AssistantWidget() {
             <Tabs
               active={language}
               onChange={(val) => {
-                stopListening()
+                stopSpeaking()
                 setLanguage(val)
               }}
               items={LANG_OPTIONS}

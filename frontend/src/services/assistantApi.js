@@ -1,7 +1,7 @@
 import { api } from './apiClient'
 
 /**
- * AI Voice Assistant API module.
+ * Dharti AI Assistant API module.
  * Reuses the existing authenticated Axios client (Bearer JWT + normalized errors).
  * Never calls Groq directly and never holds API keys on the frontend.
  */

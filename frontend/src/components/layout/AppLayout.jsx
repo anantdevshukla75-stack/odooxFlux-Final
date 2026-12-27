@@ -157,7 +157,7 @@ export function AppLayout() {
         </button>
       </nav>
 
-      {/* Global authenticated AI Voice Assistant */}
+      {/* Global authenticated Dharti AI Assistant */}
       <AssistantWidget />
     </div>
   )
