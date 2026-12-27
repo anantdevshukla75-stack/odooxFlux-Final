@@ -405,19 +405,21 @@ def cancel_assignment(
 
 def availability(
     session: Session,
-    start_at,
-    end_at,
+    start_at=None,
+    end_at=None,
     service_id: uuid.UUID | None = None,
     village_id: uuid.UUID | None = None,
     buffer_before_minutes: int = 0,
     buffer_after_minutes: int = 0,
 ) -> AvailabilityResponse:
     """Advisory (read-only) availability check: which machines/operators are
-    free for this window (intended travel buffers applied, like allocation).
-    service_id is OPTIONAL - omitted means "all operational machines" (used by
-    the reschedule drawer, where the machine is already chosen). Does not lock
+    free. With a window: overlap checks (intended travel buffers applied).
+    Without a window: current operational status only. service_id is
+    OPTIONAL - omitted means "all operational machines". Does not lock
     anything; allocation re-validates under row locks."""
-    _validate_window(start_at, end_at)
+    if start_at is not None and end_at is not None:
+        _validate_window(start_at, end_at)
+    has_window = start_at is not None and end_at is not None
 
     machine_query = select(Machine)
     if village_id is not None:
@@ -430,7 +432,7 @@ def availability(
         reason = None
         if m.status not in MACHINE_OPERATIONAL:
             reason = f"status: {m.status}"
-        elif _find_conflict(
+        elif has_window and _find_conflict(
             session,
             machine_id=m.id,
             start_at=start_at,
@@ -454,7 +456,7 @@ def availability(
         reason = None
         if o.status not in OPERATOR_OPERATIONAL:
             reason = f"status: {o.status}"
-        elif _find_conflict(
+        elif has_window and _find_conflict(
             session,
             operator_id=o.id,
             start_at=start_at,

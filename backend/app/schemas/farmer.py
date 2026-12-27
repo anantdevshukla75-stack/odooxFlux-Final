@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
@@ -30,9 +31,12 @@ class FarmerRead(BaseModel):
     phone: str
     alternate_phone: str | None
     village_id: uuid.UUID
+    village_name: str = ""
     address: str | None
     preferred_language: str
     notes: str | None
+    total_acres: Decimal | None = None
+    outstanding_balance: Decimal | None = None
     created_at: datetime
     updated_at: datetime
 

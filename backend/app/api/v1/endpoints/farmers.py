@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, or_
@@ -9,6 +10,8 @@ from app.api.deps import get_current_user, require_roles
 from app.core.errors import ApiError
 from app.db.session import get_session
 from app.models.farmer import Farmer
+from app.models.field import FarmerField
+from app.models.invoice import Invoice
 from app.models.user import User, UserRole
 from app.models.village import Village
 from app.schemas.common import Page, PaginationDep
@@ -65,8 +68,45 @@ def list_farmers(
         .offset(pagination.offset)
         .limit(pagination.limit)
     ).all()
+
+    # Pre-compute totals for the whole result page in two bulk queries
+    # (avoids N+1 per farmer).
+    farmer_ids = [f.id for f in farmers]
+    area_by_farmer = {}
+    dues_by_farmer = {}
+    if farmer_ids:
+        area_rows = session.exec(
+            select(FarmerField.farmer_id, func.sum(FarmerField.area_acres))
+            .where(FarmerField.farmer_id.in_(farmer_ids))
+            .group_by(FarmerField.farmer_id)
+        ).all()
+        area_by_farmer = {row[0]: row[1] for row in area_rows}
+
+        dues_rows = session.exec(
+            select(Invoice.farmer_id, func.sum(Invoice.balance_due))
+            .where(
+                Invoice.farmer_id.in_(farmer_ids),
+                Invoice.status.in_(("issued", "partially_paid", "overdue")),
+            )
+            .group_by(Invoice.farmer_id)
+        ).all()
+        dues_by_farmer = {row[0]: row[1] for row in dues_rows}
+
+    village_ids = {f.village_id for f in farmers}
+    villages = {
+        v.id: v.name
+        for v in session.exec(select(Village).where(Village.id.in_(village_ids))).all()
+    } if village_ids else {}
+
+    items = []
+    for f in farmers:
+        item = FarmerRead.model_validate(f)
+        item.village_name = villages.get(f.village_id, "")
+        item.total_acres = area_by_farmer.get(f.id)
+        item.outstanding_balance = dues_by_farmer.get(f.id, Decimal("0.00"))
+        items.append(item)
     return Page[FarmerRead](
-        items=[FarmerRead.model_validate(f) for f in farmers],
+        items=items,
         total=total,
         limit=pagination.limit,
         offset=pagination.offset,

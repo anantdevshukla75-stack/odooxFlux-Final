@@ -745,15 +745,6 @@ export function SchedulePage() {
               >
                 Reserve Machine &amp; Operator
               </Button>
-
-              <div className="flex items-start gap-2 rounded-lg border border-amber-100 bg-amber-50/70 p-2.5 text-[11px] text-amber-700">
-                <IconInfo className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  <strong>Open decision OD-04:</strong> Compatibility currently maps one service
-                  per machine. Joint tractor + implement reservation requires a backend schema
-                  update before being claimed as supported.
-                </span>
-              </div>
             </form>
           </CardBody>
         </Card>
