@@ -165,8 +165,10 @@ export function SchedulePage() {
         village_id: selectedBooking?.village_id || undefined,
         start_at: hasValidRange ? startIso : undefined,
         end_at: hasValidRange ? endIso : undefined,
-        buffer_before_minutes: bufferBefore,
-        buffer_after_minutes: bufferAfter,
+        buffer_before_minutes:
+          bufferBefore === '' || bufferBefore == null ? 0 : Number(bufferBefore),
+        buffer_after_minutes:
+          bufferAfter === '' || bufferAfter == null ? 0 : Number(bufferAfter),
       }),
     [
       serviceId,
@@ -652,9 +654,9 @@ export function SchedulePage() {
                 >
                   <option value="">Select machine…</option>
                   {(availability.data?.machines || []).map((m) => (
-                    <option key={m.id} value={m.id}>
+                    <option key={m.machine_id} value={m.machine_id}>
                       {m.name} ({m.asset_code}) —{' '}
-                      {m.is_available ? 'Available' : `Conflict: ${m.conflict_reason}`}
+                      {m.available ? 'Available' : `Conflict: ${m.reason || 'Unavailable'}`}
                     </option>
                   ))}
                 </Select>
@@ -673,9 +675,9 @@ export function SchedulePage() {
                 >
                   <option value="">Select operator…</option>
                   {(availability.data?.operators || []).map((op) => (
-                    <option key={op.id} value={op.id}>
+                    <option key={op.operator_id} value={op.operator_id}>
                       {op.full_name} —{' '}
-                      {op.is_available ? 'Available' : `Conflict: ${op.conflict_reason}`}
+                      {op.available ? 'Available' : `Conflict: ${op.reason || 'Unavailable'}`}
                     </option>
                   ))}
                 </Select>
@@ -770,13 +772,13 @@ export function SchedulePage() {
               ) : (
                 <ul className="divide-y divide-border-subtle/70">
                   {(availability.data?.machines || []).map((m) => {
-                    const isSelected = selectedMachineId === m.id
+                    const isSelected = selectedMachineId === m.machine_id
                     return (
-                      <li key={m.id}>
+                      <li key={m.machine_id}>
                         <button
                           type="button"
                           onClick={() => {
-                            setValue('machine_id', m.id)
+                            setValue('machine_id', m.machine_id)
                             setConflictError(null)
                           }}
                           className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-forest-50' : 'hover:bg-canvas/70'
@@ -790,14 +792,14 @@ export function SchedulePage() {
                                 {m.asset_code}
                               </span>
                             </p>
-                            {m.conflict_reason && (
+                            {m.reason && (
                               <p className="mt-1 flex items-center gap-1 text-[11px] text-status-danger">
                                 <IconAlertTriangle className="h-3 w-3 shrink-0" />
-                                {m.conflict_reason}
+                                {m.reason}
                               </p>
                             )}
                           </div>
-                          {m.is_available ? (
+                          {m.available ? (
                             <Badge tone="forest" dot>
                               Free
                             </Badge>
@@ -821,16 +823,20 @@ export function SchedulePage() {
               />
               {availability.loading ? (
                 <LoadingRows rows={3} />
+              ) : availability.error ? (
+                <div className="p-4">
+                  <ErrorState error={availability.error} onRetry={availability.refetch} />
+                </div>
               ) : (
                 <ul className="divide-y divide-border-subtle/70">
                   {(availability.data?.operators || []).map((op) => {
-                    const isSelected = selectedOperatorId === op.id
+                    const isSelected = selectedOperatorId === op.operator_id
                     return (
-                      <li key={op.id}>
+                      <li key={op.operator_id}>
                         <button
                           type="button"
                           onClick={() => {
-                            setValue('operator_id', op.id)
+                            setValue('operator_id', op.operator_id)
                             setConflictError(null)
                           }}
                           className={`flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-forest-50' : 'hover:bg-canvas/70'
@@ -841,14 +847,14 @@ export function SchedulePage() {
                               <IconUserCheck className="h-3.5 w-3.5 text-forest-700" />
                               {op.full_name}
                             </p>
-                            {op.conflict_reason && (
+                            {op.reason && (
                               <p className="mt-1 flex items-center gap-1 text-[11px] text-status-danger">
                                 <IconAlertTriangle className="h-3 w-3 shrink-0" />
-                                {op.conflict_reason}
+                                {op.reason}
                               </p>
                             )}
                           </div>
-                          {op.is_available ? (
+                          {op.available ? (
                             <Badge tone="forest" dot>
                               Free
                             </Badge>

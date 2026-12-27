@@ -280,9 +280,9 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
                     >
                       <Select id="rs-mac" {...register('machine_id')}>
                         {(availability.machines || []).map((m) => (
-                          <option key={m.id} value={m.id}>
+                          <option key={m.machine_id} value={m.machine_id}>
                             {m.name} ({m.asset_code}) —{' '}
-                            {m.is_available ? 'Free' : 'Conflict'}
+                            {m.available ? 'Free' : `Conflict${m.reason ? `: ${m.reason}` : ''}`}
                           </option>
                         ))}
                       </Select>
@@ -294,8 +294,9 @@ export function RescheduleDrawer({ assignment, onClose, onUpdated }) {
                     >
                       <Select id="rs-op" {...register('operator_id')}>
                         {(availability.operators || []).map((op) => (
-                          <option key={op.id} value={op.id}>
-                            {op.full_name} — {op.is_available ? 'Free' : 'Busy'}
+                          <option key={op.operator_id} value={op.operator_id}>
+                            {op.full_name} —{' '}
+                            {op.available ? 'Free' : `Busy${op.reason ? `: ${op.reason}` : ''}`}
                           </option>
                         ))}
                       </Select>

@@ -1518,14 +1518,16 @@ export async function handleMockRequest({ method, path, params = {}, body, token
               )
             : null
         const conflictBooking = conflictingAssignment ? byId(db.bookings, conflictingAssignment.booking_id) : null
+        const reason =
+          unavailableReason ||
+          (conflictingAssignment
+            ? `Overlaps ${conflictBooking?.booking_code || 'scheduled job'} (with travel buffer)`
+            : null)
         return {
           ...enrichMachine(m),
-          is_available: !unavailableReason && !conflictingAssignment,
-          conflict_reason:
-            unavailableReason ||
-            (conflictingAssignment
-              ? `Overlaps ${conflictBooking?.booking_code || 'scheduled job'} (with travel buffer)`
-              : null),
+          machine_id: m.id,
+          available: !unavailableReason && !conflictingAssignment,
+          reason,
         }
       })
 
@@ -1553,14 +1555,16 @@ export async function handleMockRequest({ method, path, params = {}, body, token
             )
           : null
       const conflictBooking = conflictingAssignment ? byId(db.bookings, conflictingAssignment.booking_id) : null
+      const reason =
+        unavailableReason ||
+        (conflictingAssignment
+          ? `Assigned to ${conflictBooking?.booking_code || 'scheduled job'} (with travel buffer)`
+          : null)
       return {
         ...enrichOperator(op),
-        is_available: !unavailableReason && !conflictingAssignment,
-        conflict_reason:
-          unavailableReason ||
-          (conflictingAssignment
-            ? `Assigned to ${conflictBooking?.booking_code || 'scheduled job'} (with travel buffer)`
-            : null),
+        operator_id: op.id,
+        available: !unavailableReason && !conflictingAssignment,
+        reason,
       }
     })
 
