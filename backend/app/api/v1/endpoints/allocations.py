@@ -5,17 +5,25 @@ from pydantic import AwareDatetime
 from sqlmodel import Session
 
 from app.api.deps import require_roles
+from app.core.errors import ApiError
 from app.db.session import get_session
+from app.models.assignment import MachineAssignment
+from app.models.booking import Booking
+from app.models.fleet import Machine, Operator
 from app.models.user import User, UserRole
 from app.schemas.allocation import (
     AllocationRequest,
+    AssignmentBlock,
     AssignmentCancel,
     AssignmentRead,
     AvailabilityResponse,
     RescheduleRequest,
     SlotSuggestionsResponse,
 )
+from app.schemas.common import Page, PaginationDep
 from app.services import allocation_service, booking_service
+from sqlalchemy import func
+from sqlmodel import Session, select
 
 router = APIRouter()
 
@@ -60,6 +68,82 @@ def availability_slots(
         village_id,
         buffer_before_minutes,
         buffer_after_minutes,
+    )
+
+
+@router.get("/assignments", response_model=Page[AssignmentBlock])
+def list_assignments(
+    pagination: PaginationDep,
+    from_at: AwareDatetime | None = Query(None, description="Window start; blocks overlapping the window are returned."),
+    to_at: AwareDatetime | None = Query(None, description="Window end."),
+    machine_id: uuid.UUID | None = Query(None),
+    operator_id: uuid.UUID | None = Query(None),
+    assignment_status: str | None = Query(None, alias="status"),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER)),
+):
+    """List machine assignments in a time window (admin/manager) - the
+    reserved blocks for the schedule calendar. Blocks OVERLAP the window
+    (partial bookings at the edges are included); buffers are returned as
+    separate fields so the UI can shade travel time."""
+    conditions = []
+    if from_at is not None:
+        conditions.append(MachineAssignment.end_at > from_at)
+    if to_at is not None:
+        conditions.append(MachineAssignment.start_at < to_at)
+    if machine_id is not None:
+        conditions.append(MachineAssignment.machine_id == machine_id)
+    if operator_id is not None:
+        conditions.append(MachineAssignment.operator_id == operator_id)
+    if assignment_status is not None:
+        conditions.append(MachineAssignment.status == assignment_status)
+
+    query = (
+        select(MachineAssignment, Machine, Operator, Booking)
+        .join(Machine, Machine.id == MachineAssignment.machine_id)
+        .join(Operator, Operator.id == MachineAssignment.operator_id)
+        .join(Booking, Booking.id == MachineAssignment.booking_id)
+        .where(*conditions)
+    )
+    total = session.exec(
+        select(func.count())
+        .select_from(MachineAssignment)
+        .join(Machine, Machine.id == MachineAssignment.machine_id)
+        .join(Operator, Operator.id == MachineAssignment.operator_id)
+        .join(Booking, Booking.id == MachineAssignment.booking_id)
+        .where(*conditions)
+    ).one()
+    rows = session.exec(
+        query.order_by(MachineAssignment.start_at)
+        .offset(pagination.offset)
+        .limit(pagination.limit)
+    ).all()
+
+    items = [
+        AssignmentBlock(
+            id=a.id,
+            booking_id=b.id,
+            booking_code=b.booking_code,
+            machine_id=m.id,
+            machine_asset_code=m.asset_code,
+            machine_name=m.name,
+            operator_id=o.id,
+            operator_name=o.full_name,
+            start_at=a.start_at,
+            end_at=a.end_at,
+            buffer_before_minutes=a.buffer_before_minutes,
+            buffer_after_minutes=a.buffer_after_minutes,
+            origin_village_id=a.origin_village_id,
+            destination_village_id=a.destination_village_id,
+            status=a.status,
+        )
+        for a, m, o, b in rows
+    ]
+    return Page[AssignmentBlock](
+        items=items,
+        total=total,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
 
 

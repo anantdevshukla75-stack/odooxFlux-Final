@@ -867,6 +867,7 @@ Queue filters: `status`, `village_id`, `service_id`, `crop`, `from_date`, `to_da
 | Method | Endpoint                                  | Access        | Purpose                                |
 |:-------|:------------------------------------------|:--------------|:---------------------------------------|
 | GET    | `/availability`                           | Admin/Manager | Find compatible machine/operator slots |
+| GET    | `/assignments`                            | Admin/Manager | List assignments in a time window (schedule blocks; added post-freeze, 2026-12-27) |
 | POST   | `/bookings/{booking_id}/allocate`         | Admin/Manager | Allocate machine and operator          |
 | POST   | `/assignments/{assignment_id}/reschedule` | Admin/Manager | Change planned slot                    |
 | POST   | `/assignments/{assignment_id}/cancel`     | Admin/Manager | Cancel allocation                      |

@@ -30,6 +30,27 @@ class AssignmentCancel(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class AssignmentBlock(BaseModel):
+    """A scheduled reservation rendered as a calendar block: planned window,
+    travel buffers, and the names the schedule UI needs to display."""
+
+    id: uuid.UUID
+    booking_id: uuid.UUID
+    booking_code: str
+    machine_id: uuid.UUID
+    machine_asset_code: str
+    machine_name: str
+    operator_id: uuid.UUID
+    operator_name: str
+    start_at: datetime
+    end_at: datetime
+    buffer_before_minutes: int
+    buffer_after_minutes: int
+    origin_village_id: uuid.UUID | None
+    destination_village_id: uuid.UUID | None
+    status: AssignmentStatus
+
+
 class AssignmentRead(BaseModel):
     id: uuid.UUID
     booking_id: uuid.UUID
