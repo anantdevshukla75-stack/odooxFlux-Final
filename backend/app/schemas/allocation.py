@@ -37,6 +37,8 @@ class AssignmentBlock(BaseModel):
     id: uuid.UUID
     booking_id: uuid.UUID
     booking_code: str
+    farmer_name: str
+    village_name: str | None
     machine_id: uuid.UUID
     machine_asset_code: str
     machine_name: str

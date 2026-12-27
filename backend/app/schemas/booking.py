@@ -80,6 +80,11 @@ class BookingStatusChange(BaseModel):
 
 class QueueItemRead(BookingRead):
     """Queue view item. `queue_position` is computed live from the global
-    fair-queue order (priority ASC, then FIFO), never the stored snapshot."""
+    fair-queue order (priority ASC, then FIFO), never the stored snapshot.
+    Farmer/service/field/village names are embedded for the queue UI."""
 
     queue_position: int
+    farmer_name: str = ""
+    village_name: str = ""
+    field_name: str = ""
+    service_name: str = ""

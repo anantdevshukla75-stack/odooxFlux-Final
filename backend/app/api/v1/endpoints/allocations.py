@@ -9,8 +9,11 @@ from app.core.errors import ApiError
 from app.db.session import get_session
 from app.models.assignment import MachineAssignment
 from app.models.booking import Booking
+from app.models.farmer import Farmer
+from app.models.field import FarmerField
 from app.models.fleet import Machine, Operator
 from app.models.user import User, UserRole
+from app.models.village import Village
 from app.schemas.allocation import (
     AllocationRequest,
     AssignmentBlock,
@@ -99,10 +102,13 @@ def list_assignments(
         conditions.append(MachineAssignment.status == assignment_status)
 
     query = (
-        select(MachineAssignment, Machine, Operator, Booking)
+        select(MachineAssignment, Machine, Operator, Booking, Farmer, FarmerField, Village)
         .join(Machine, Machine.id == MachineAssignment.machine_id)
         .join(Operator, Operator.id == MachineAssignment.operator_id)
         .join(Booking, Booking.id == MachineAssignment.booking_id)
+        .join(Farmer, Farmer.id == Booking.farmer_id)
+        .join(FarmerField, FarmerField.id == Booking.field_id)
+        .join(Village, Village.id == FarmerField.village_id)
         .where(*conditions)
     )
     total = session.exec(
@@ -124,6 +130,8 @@ def list_assignments(
             id=a.id,
             booking_id=b.id,
             booking_code=b.booking_code,
+            farmer_name=f.full_name,
+            village_name=v.name if v else None,
             machine_id=m.id,
             machine_asset_code=m.asset_code,
             machine_name=m.name,
@@ -137,7 +145,7 @@ def list_assignments(
             destination_village_id=a.destination_village_id,
             status=a.status,
         )
-        for a, m, o, b in rows
+        for a, m, o, b, f, fl, v in rows
     ]
     return Page[AssignmentBlock](
         items=items,

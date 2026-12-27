@@ -14,6 +14,12 @@ export const bookingApi = {
 
   getQueue: (params) => api.get('/booking-queue', { params }),
 
+  /**
+   * Reserved blocks for the schedule calendar (GET /assignments).
+   * Blocks OVERLAP the window, including ones straddling the edges.
+   */
+  listAssignments: (params) => api.get('/assignments', { params }),
+
   getAvailability: (params) => api.get('/availability', { params }),
   suggestSlots: (params) => api.get('/availability/slots', { params }),
   allocateBooking: (bookingId, payload) =>

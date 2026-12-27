@@ -8,8 +8,11 @@ from sqlmodel import Session, select
 from app.api.deps import get_current_user, require_roles
 from app.db.session import get_session
 from app.models.booking import Booking
+from app.models.farmer import Farmer
 from app.models.field import FarmerField
+from app.models.service import RentalService
 from app.models.user import User, UserRole
+from app.models.village import Village
 from app.schemas.booking import (
     ACTIVE_BOOKING_STATUSES,
     BookingCreate,
@@ -193,6 +196,16 @@ def booking_queue(
     for b in bookings:
         item = QueueItemRead.model_validate(b)
         item.queue_position = positions[b.id]
+        # Embed names for the queue UI (dropdowns/cards render them directly).
+        farmer = session.get(Farmer, b.farmer_id)
+        item.farmer_name = farmer.full_name if farmer else ""
+        field = session.get(FarmerField, b.field_id)
+        item.field_name = field.name if field else ""
+        if field is not None:
+            village = session.get(Village, field.village_id)
+            item.village_name = village.name if village else ""
+        service = session.get(RentalService, b.rental_service_id)
+        item.service_name = service.name if service else ""
         items.append(item)
     return Page[QueueItemRead](
         items=items,

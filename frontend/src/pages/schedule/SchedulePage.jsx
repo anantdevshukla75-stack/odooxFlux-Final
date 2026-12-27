@@ -187,13 +187,30 @@ export function SchedulePage() {
     return Array.from({ length: 7 }, (_, i) => addDays(startKey, i))
   }, [focusDate])
 
-  const activeAssignments = availability.data?.active_assignments || []
+  // Reserved blocks for the visible period (GET /assignments, window overlap).
+  const assignmentsWindow = useMemo(() => {
+    const startKey = viewMode === 'week' ? weekDates[0] : focusDate
+    const endKey = viewMode === 'week' ? addDays(weekDates[6], 1) : addDays(focusDate, 1)
+    return {
+      from_at: `${startKey}T00:00:00+05:30`,
+      to_at: `${endKey}T00:00:00+05:30`,
+      limit: 100,
+    }
+  }, [viewMode, focusDate, weekDates])
+
+  const assignments = useAsync(
+    () => bookingApi.listAssignments(assignmentsWindow),
+    [assignmentsWindow.from_at, assignmentsWindow.to_at],
+  )
+
+  const activeAssignments = assignments.data || []
   const timelineMachines = allMachines.data || []
 
   const refreshAll = () => {
     queue.refetch()
     availability.refetch()
     allMachines.refetch()
+    assignments.refetch()
   }
 
   const onAllocate = async (values) => {
@@ -329,7 +346,7 @@ export function SchedulePage() {
           </div>
         </div>
 
-        {allMachines.loading || availability.loading ? (
+        {allMachines.loading || availability.loading || assignments.loading ? (
           <LoadingRows rows={4} />
         ) : viewMode === 'day' ? (
           <div className="overflow-x-auto">
@@ -863,7 +880,7 @@ export function SchedulePage() {
               title="All Scheduled Assignments"
               description="Click any row or timeline block to inspect, reschedule, or release."
             />
-            {availability.loading ? (
+            {assignments.loading ? (
               <LoadingRows rows={3} />
             ) : !activeAssignments.length ? (
               <EmptyState
